@@ -1,10 +1,11 @@
 // Headless controller and camera-math smoke test, not a real browser/WebGL test.
 import {readFileSync} from 'node:fs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
-async function smoke(html,app,engineSource,sceneSource){
+async function smoke(html,app,engineSource,sceneSource,sessionSource){
  let checks=0;
  const check=(v,label)=>{if(!v)throw Error(label);checks++;};
  const engine=new Function(engineSource.replace(/export\s*\{([^}]+)\};/,"return {$1};"))();
+ const session=new Function('initial','play',sessionSource.replace(/^import .*;$/m,'').replace(/export\s*\{([^}]+)\};/,'return {$1};'))(engine.initial,engine.play);
  class Element{
   constructor(tag='DIV'){this.tagName=tag.toUpperCase();this.children=[];this.attrs={};this.style={};this.listeners={};this.className='';this.hidden=false;this.disabled=false;this.open=false;this.value='';this.textContent='';this.classList={toggle:(s,flag)=>{const n=new Set(this.className.split(/\s+/).filter(Boolean));if(flag)n.add(s);else n.delete(s);this.className=[...n].join(' ');}};}
   append(...x){this.children.push(...x);}
@@ -24,11 +25,11 @@ async function smoke(html,app,engineSource,sceneSource){
   const doc=new Element('document');doc.getElementById=id=>{if(!elements[id])throw Error('unknown ID '+id);return elements[id];};doc.createElement=tag=>new Element(tag);doc.documentElement=new Element('html');doc.documentElement.requestFullscreen=async()=>{doc.fullscreenElement=doc.documentElement;doc.emit('fullscreenchange');};doc.exitFullscreen=async()=>{doc.fullscreenElement=null;doc.emit('fullscreenchange');};
   const timers=[],calls={sync:0,top:0,reset:0,resize:0},dummy={sync(){calls.sync++;},topView(){calls.top++;},resetCamera(){calls.reset++;},resize(){calls.resize++;}};
   let finish;const loader=()=>late?new Promise(resolve=>finish=resolve):fail?Promise.reject(Error('simulated offline')):Promise.resolve({createScene:()=>dummy});
-  const body=app.replace(/^import .*;\s*$/m,"").replace("import('./scene.mjs')","loadScene()")+"\nreturn {state,pick,buttons,fixture(s){states=[s];moves=[];selected=null;reviewed=false;render();}};";
-  const args=Object.keys(engine);const h=new Function(...args,'document','setTimeout','loadScene','console',body)(...args.map(k=>engine[k]),doc,fn=>timers.push(fn),loader,{warn(){},error(){}});
+  const body=app.replace(/^import .*;\s*$/gm,"").replace('import.meta.url','"https://example.test/src/app.mjs"').replace("import('./scene.mjs')","loadScene()")+"\nreturn {state,pick,buttons,fixture(s){states=[s];moves=[];selected=null;reviewed=false;render();}};";
+  const deps={...engine,...session},args=Object.keys(deps),storage=new Map();let time=0;const intervals=[];const h=new Function(...args,'document','setTimeout','loadScene','console','setInterval','clearTimeout','performance','localStorage','Worker',body)(...args.map(k=>deps[k]),doc,fn=>timers.push(fn),loader,{warn(){},error(){}},fn=>intervals.push(fn),()=>{}, {now:()=>time},{setItem:(k,v)=>storage.set(k,v),getItem:k=>storage.get(k)??null},undefined);
   const flush=async()=>{for(let i=0;i<5;i++)await Promise.resolve();};await flush();
   const e=elements, b=i=>h.buttons[i].b, start=(mode='local',level='2')=>{e.mode.value=mode;e.mode.onchange();e.level.value=level;e.new.click();},move=(f,t)=>{b(f).click();b(t).click();},drain=()=>{while(timers.length)timers.shift()();};
-  return {e,b,h,start,move,drain,doc,calls,finish:async()=>{finish({createScene:()=>dummy});await flush();}};
+  return {e,b,h,start,move,drain,doc,calls,storage,tick(ms){time+=ms;intervals.forEach(fn=>fn());},finish:async()=>{finish({createScene:()=>dummy});await flush();}};
  }
  let x=await harness(true),{e,b,h,start,move,drain}=x;
  check(e.menu.open,'initial menu');check(e.resume.hidden,'no initial resume');check(e.menu.emit('cancel'),'initial menu cannot dismiss');check(!e.board2d.hidden&&e.scene.hidden&&e.view.disabled,'offline 2D fallback');check(h.buttons.length===63,'63 buttons');check(e.redRoster.children.length===8&&e.blueRoster.children.length===8,'both rosters');
@@ -43,6 +44,7 @@ async function smoke(html,app,engineSource,sceneSource){
  const capture=Array(63).fill(0);capture[42]=3;capture[43]=-2;h.fixture(engine.position(capture));move(42,43);check(e.blueCount.textContent===0&&e.redCaptured.textContent.includes(engine.symbols[2]),'capture HUD');
  x=await harness();check(!x.e.scene.hidden&&x.e.board2d.hidden&&!x.e.view.disabled,'3D load default');x.e.topView.click();x.e.camera.click();check(x.calls.top===1&&x.calls.reset===1,'camera controls');x.e.view.click();check(!x.e.board2d.hidden&&x.e.scene.hidden&&x.e.camera.disabled,'2D switch');x.e.view.click();check(!x.e.scene.hidden&&!x.e.camera.disabled,'3D switch');await x.e.fullscreen.onclick();check(x.e.fullscreen.attrs['aria-pressed']==='true','fullscreen status');await x.e.fullscreen.onclick();check(x.e.fullscreen.attrs['aria-pressed']==='false','fullscreen exit');
  x=await harness(false,true);x.start();await x.finish();check(!x.e.board2d.hidden&&!x.e.view.disabled,'late 3D load preserves ongoing 2D match');
+ x=await harness(true);x.e.clockMode.value='180';x.start();x.tick(1000);check(x.e.redClock.textContent==='02:59','clock charges red');x.move(42,35);x.tick(2000);check(x.e.blueClock.textContent==='02:58','clock charges blue');x.e.menuBtn.click();x.tick(5000);check(x.e.blueClock.textContent==='02:58','menu pauses clock');x.e.resume.click();x.e.save.click();x.move(20,27);check(x.h.state().ply===2,'second local move');x.e.menuBtn.click();x.e.load.click();check(x.h.state().ply===1&&x.e.blueClock.textContent==='02:58','load restores move and clock');x.e.undo.click();check(x.h.state().ply===0&&x.e.redClock.textContent==='03:00','undo restores clock snapshot');x.e.surrender.click();check(x.e.surrenderDialog.open,'surrender confirmation');x.tick(20000);x.e.cancelSurrender.click();check(x.h.state().winner===null&&x.e.redClock.textContent==='03:00','cancel surrender pauses clock');x.e.surrender.click();x.e.confirmSurrender.click();check(x.h.state().winner===-1&&x.h.state().reason==='surrender','confirmed surrender');x.e.menuBtn.click();x.e.clockMode.value='180';x.start();x.tick(180000);check(x.h.state().reason==='timeout'&&x.h.state().winner===-1,'timeout wins');x.e.save.click();x.e.menuBtn.click();x.e.load.click();check(x.h.state().reason==='timeout','terminal save restores');x.e.menuBtn.click();x.storage.set(session.SAVE_KEY,'bad');x.e.load.click();check(x.e.menu.open&&x.h.state().reason==='timeout','invalid save does not replace game');
  // Check exact camera-fit function against board bounds in several orientations/aspects.
  class Vec{constructor(x=0,y=0,z=0){Object.assign(this,{x,y,z});}dot(v){return this.x*v.x+this.y*v.y+this.z*v.z;}normalize(){const d=Math.hypot(this.x,this.y,this.z);this.x/=d;this.y/=d;this.z/=d;return this;}crossVectors(a,b){this.x=a.y*b.z-a.z*b.y;this.y=a.z*b.x-a.x*b.z;this.z=a.x*b.y-a.y*b.x;return this;}}
  const fitSrc=sceneSource.match(/function fitDistance\(dir,aspect=camera\.aspect\)\{[^\n]+/)[0];
@@ -53,4 +55,4 @@ async function smoke(html,app,engineSource,sceneSource){
  }
  return checks;
 }
-console.log(await smoke(read('index.html'),read('src/app.mjs'),read('src/engine.mjs'),read('src/scene.mjs'))+' UI/controller and camera assertions passed');
+console.log(await smoke(read('index.html'),read('src/app.mjs'),read('src/engine.mjs'),read('src/scene.mjs'),read('src/session.mjs'))+' UI/controller and camera assertions passed');
