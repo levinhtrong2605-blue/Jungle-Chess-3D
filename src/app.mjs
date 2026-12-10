@@ -1,6 +1,6 @@
 import {initial,legalMoves,play,chooseMove,names,symbols,square,terrain,rankAt} from './engine.mjs';
 const $=id=>document.getElementById(id);
-let states=[initial()],moves=[],selected=null,busy=false,epoch=0,scene=null,mode='ai',level=2,twoD=true,started=false,viewChosen=false,reviewed=false;
+let states=[initial()],moves=[],selected=null,busy=false,epoch=0,scene=null,mode='ai',level=2,twoD=true,started=false,reviewed=false;
 const state=()=>states.at(-1);
 const targets=()=>selected===null?[]:legalMoves(state(),selected);
 const levels=['','Dễ','Vừa','Khó'];
@@ -50,9 +50,9 @@ $('menuBtn').onclick=openMenu;$('new').onclick=reset;$('nextGame').onclick=openM
 $('mode').onchange=()=>{$('level').disabled=$('mode').value!=='ai';};$('undo').onclick=undo;$('review').onclick=()=>{reviewed=true;render();};
 $('camera').onclick=()=>scene?.resetCamera();$('topView').onclick=()=>scene?.topView();
 function view(v){twoD=v;$('board2d').hidden=!v;$('scene').hidden=v;$('camera').disabled=v||!scene;$('topView').disabled=v||!scene;$('view').textContent=scene?(v?'Chuyển 3D':'Chuyển 2D'):'Đang tải 3D…';$('viewNote').textContent=v?'2D · Dùng chuột, cảm ứng hoặc phím mũi tên':'3D · Kéo chuột phải để xoay · Cuộn để zoom';if(!v)scene?.resize();}
-$('view').onclick=()=>{if(scene){viewChosen=true;view(!twoD);}};
+$('view').onclick=()=>{if(scene)view(!twoD);};
 async function fullscreen(){try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch(e){$('viewNote').textContent='Trình duyệt không hỗ trợ toàn màn hình lúc này.';}}
-$('fullscreen').onclick=fullscreen;$('fullscreen').disabled=!document.documentElement.requestFullscreen;document.addEventListener('fullscreenchange',()=>{$('fullscreen').setAttribute('aria-pressed',String(!!document.fullscreenElement));$('fullscreen').title=document.fullscreenElement?'Thoát toàn màn hình (F)':'Toàn màn hình (F)';scene?.resize();});
+$('fullscreen').onclick=fullscreen;$('fullscreen').disabled=!document.documentElement.requestFullscreen;document.addEventListener('fullscreenchange',()=>{$('fullscreen').setAttribute('aria-pressed',String(!!document.fullscreenElement));$('fullscreen').title=document.fullscreenElement?'Thoát toàn màn hình (F)':'Toàn màn hình (F)';$('fullscreen').querySelector('span').textContent=document.fullscreenElement?'Thoát toàn màn hình':'Toàn màn hình';scene?.resize();});
 document.addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||e.repeat||$('menu').open||['INPUT','SELECT','TEXTAREA','BUTTON'].includes(e.target.tagName))return;switch(e.key.toLowerCase()){case 'u':undo();break;case 'c':if(!twoD)scene?.resetCamera();break;case 'v':if(!twoD)scene?.topView();break;case 'f':if(!$('fullscreen').disabled)fullscreen();break;case 'escape':openMenu();break;}});
 render();view(true);openMenu();
-(async()=>{try{const {createScene}=await import('./scene.mjs');scene=createScene($('scene'),pick);$('view').disabled=false;view(viewChosen?twoD:false);render();}catch(e){console.warn('3D unavailable',e);view(true);$('view').disabled=true;$('view').textContent='3D không khả dụng';$('viewNote').textContent='Đang chơi 2D · Kiểm tra mạng hoặc WebGL để dùng 3D.';}})();
+(async()=>{try{const {createScene}=await import('./scene.mjs');scene=createScene($('scene'),pick);$('view').disabled=false;view(started?twoD:false);render();}catch(e){console.warn('3D unavailable',e);view(true);$('view').disabled=true;$('view').textContent='3D không khả dụng';$('viewNote').textContent='Đang chơi 2D · Kiểm tra mạng hoặc WebGL để dùng 3D.';}})();
