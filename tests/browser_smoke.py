@@ -1,0 +1,120 @@
+"""Real Chromium acceptance checks (optional; requires Python Playwright).
+Run from repository root: python tests/browser_smoke.py [--webgl]
+Starts a local server. Never writes to the repository or uses an account.
+"""
+import argparse
+import contextlib
+import functools
+import http.server
+import pathlib
+import threading
+from playwright.sync_api import sync_playwright, expect
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+class Handler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+def smoke(browser, url, webgl):
+    ctx = browser.new_context(viewport={"width": 1280, "height": 900})
+    page = ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    if not webgl:
+        page.route("https://cdn.jsdelivr.net/**", lambda route: route.abort())
+    page.goto(url)
+    expect(page.locator("#menu")).to_be_visible()
+    expect(page.locator("#board2d button")).to_have_count(63)
+    if webgl:
+        expect(page.locator("#view")).to_be_enabled(timeout=60000)
+        expect(page.locator("#scene canvas")).to_be_visible()
+    else:
+        expect(page.locator("#view")).to_have_text("3D không khả dụng", timeout=20000)
+    page.locator("#mode").select_option("local")
+    page.locator("#clockMode").select_option("180")
+    page.locator("#new").click()
+    expect(page.locator("#menu")).not_to_be_visible()
+    if webgl:
+        page.locator("#topView").click()
+        page.locator("#camera").click()
+        page.locator("#view").click()
+    board = page.locator("#board2d button")
+    expect(board.nth(42)).to_be_visible()
+    board.nth(42).click()
+    expect(board.nth(35)).to_have_class(__import__("re").compile("target"))
+    board.nth(35).click()
+    expect(page.locator("#historyCount")).to_have_text("1")
+    page.locator("#save").click()
+    expect(page.locator("#sessionNote")).to_contain_text("Đã lưu")
+    board.nth(20).click()
+    board.nth(27).click()
+    expect(page.locator("#historyCount")).to_have_text("2")
+    page.locator("#menuBtn").click()
+    page.locator("#load").click()
+    expect(page.locator("#historyCount")).to_have_text("1")
+    page.locator("#undo").click()
+    expect(page.locator("#historyCount")).to_have_text("0")
+    page.locator("#surrender").click()
+    expect(page.locator("#surrenderDialog")).to_be_visible()
+    page.locator("#cancelSurrender").click()
+    expect(page.locator("#result")).not_to_be_visible()
+    page.locator("#surrender").click()
+    page.locator("#confirmSurrender").click()
+    expect(page.locator("#result")).to_be_visible()
+    page.locator("#review").click()
+    page.locator("#menuBtn").click()
+    page.locator("#mode").select_option("ai")
+    page.locator("#level").select_option("3")
+    page.locator("#clockMode").select_option("0")
+    page.locator("#new").click()
+    # Observe real worker creation; no WebGL is required to exercise game logic.
+    workers = []
+    page.on("worker", lambda worker: workers.append(worker.url))
+    board.nth(42).click()
+    board.nth(35).click()
+    expect(page.locator("#historyCount")).to_have_text("2", timeout=20000)
+    assert any("ai-worker.mjs" in worker for worker in workers), workers
+    page.locator("#sound").click()
+    expect(page.locator("#sound")).to_have_attribute("aria-pressed", "true")
+    for width,height in [(390,844),(768,1024),(1366,768)]:
+        page.set_viewport_size({"width":width,"height":height})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), (width,height)
+        expect(board.nth(42)).to_be_visible()
+    if webgl:
+        page.locator("#view").click()
+        expect(page.locator("#scene canvas")).to_be_visible()
+        # Exercise context loss if the extension is supported by this browser.
+        lost = page.locator("#scene canvas").evaluate("""c => {
+          const gl=c.getContext('webgl2') || c.getContext('webgl');
+          const ext=gl?.getExtension('WEBGL_lose_context');
+          if(!ext)return false;ext.loseContext();return true;
+        }""")
+        if lost:
+            expect(page.locator("#board2d")).to_be_visible()
+            expect(page.locator("#view")).to_be_disabled()
+    assert not errors, errors
+    ctx.close()
+    print("Chromium smoke passed:", "WebGL" if webgl else "offline 2D")
+
+def main():
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--webgl",action="store_true",help="also require live Three.js from CDN")
+    args=parser.parse_args()
+    handler=functools.partial(Handler,directory=str(ROOT))
+    with http.server.ThreadingHTTPServer(("127.0.0.1",0),handler) as server:
+        threading.Thread(target=server.serve_forever,daemon=True).start()
+        try:
+            url=f"http://127.0.0.1:{server.server_port}/"
+            with sync_playwright() as p:
+                with contextlib.ExitStack() as stack:
+                    browser=p.chromium.launch(args=["--enable-unsafe-swiftshader","--use-angle=swiftshader"])
+                    stack.callback(browser.close)
+                    smoke(browser,url,False)
+                    if args.webgl:
+                        smoke(browser,url,True)
+        finally:
+            server.shutdown()
+
+if __name__=="__main__":
+    main()
