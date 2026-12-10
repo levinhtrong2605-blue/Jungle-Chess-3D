@@ -4,8 +4,12 @@ import {terrain,symbols} from './engine.mjs';
 export function createScene(host,pick){
  const world=new T.Scene();world.background=new T.Color(0x18392d);world.fog=new T.Fog(0x18392d,18,42);
  const renderer=new T.WebGLRenderer({antialias:true,alpha:false});renderer.setPixelRatio(Math.min(devicePixelRatio,1.75));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.outputColorSpace=T.SRGBColorSpace;host.append(renderer.domElement);
- const camera=new T.PerspectiveCamera(43,1,.1,80);const control=new OrbitControls(camera,renderer.domElement);control.enableDamping=true;control.enablePan=false;control.minDistance=8;control.maxDistance=21;control.maxPolarAngle=Math.PI*.46;control.minPolarAngle=.13;control.mouseButtons={LEFT:null,MIDDLE:T.MOUSE.DOLLY,RIGHT:T.MOUSE.ROTATE};control.touches={ONE:T.TOUCH.ROTATE,TWO:T.TOUCH.DOLLY_PAN};
- function resetCamera(){camera.position.set(8.5,12,12);control.target.set(0,.1,0);control.update();}resetCamera();
+ const camera=new T.PerspectiveCamera(43,1,.1,80);const control=new OrbitControls(camera,renderer.domElement);control.enableDamping=true;control.enablePan=false;control.minDistance=5;control.maxDistance=45;control.maxPolarAngle=Math.PI*.46;control.minPolarAngle=.025;control.mouseButtons={LEFT:null,MIDDLE:T.MOUSE.DOLLY,RIGHT:T.MOUSE.ROTATE};control.touches={ONE:T.TOUCH.ROTATE,TWO:T.TOUCH.DOLLY_PAN};
+ const home=new T.Vector3(3.5,12,11).normalize(),upAxis=new T.Vector3(0,1,0);let lastFit=0;
+ function fitDistance(dir,aspect=camera.aspect){const right=new T.Vector3().crossVectors(upAxis,dir).normalize(),up=new T.Vector3().crossVectors(dir,right).normalize(),tan=Math.tan(camera.fov*Math.PI/360);let d=0;for(const x of [-3.85,3.85])for(const y of [-.45,1.2])for(const z of [-4.85,4.85]){const p=new T.Vector3(x,y,z);d=Math.max(d,p.dot(dir)+Math.abs(p.dot(up))*1.10/tan,p.dot(dir)+Math.abs(p.dot(right))*1.10/(tan*Math.max(.15,aspect)));}return Math.max(7,d);}
+ function preset(dir){control.target.set(0,.12,0);lastFit=fitDistance(dir);control.maxDistance=Math.max(45,lastFit*1.8);camera.position.copy(control.target).addScaledVector(dir,lastFit);control.update();}
+ function resetCamera(){preset(home);}
+ function topView(){preset(new T.Vector3(0,1,.035).normalize());}resetCamera();
  world.add(new T.HemisphereLight(0xe9f6db,0x273e31,2.4));const sun=new T.DirectionalLight(0xffe4b6,3);sun.position.set(-6,12,8);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-9,right:9,top:9,bottom:-9});world.add(sun);
  const materials=new Map();function mat(color){if(!materials.has(color))materials.set(color,new T.MeshStandardMaterial({color,roughness:.78}));return materials.get(color);}
  const sphere=new T.SphereGeometry(1,12,8),box=new T.BoxGeometry(1,1,1),cyl=new T.CylinderGeometry(1,1,1,16),cone=new T.ConeGeometry(1,1,10);
@@ -40,9 +44,10 @@ export function createScene(host,pick){
  for(const [p,g] of pieces)if(!active.has(p))g.visible=false;for(let i=0;i<63;i++)marks[i].visible=i===selected||targets.some(m=>m.to===i);}
  const ray=new T.Raycaster(),pointer=new T.Vector2();let start=null;
  renderer.domElement.addEventListener('pointerdown',e=>{if(e.button===0)start=[e.clientX,e.clientY];});
+ renderer.domElement.addEventListener('pointercancel',()=>{start=null;});
  renderer.domElement.addEventListener('pointerup',e=>{if(!start||Math.hypot(e.clientX-start[0],e.clientY-start[1])>7){start=null;return;}start=null;const r=renderer.domElement.getBoundingClientRect();pointer.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(pointer,camera);const hits=ray.intersectObjects([...tiles,...Array.from(pieces.values()).filter(g=>g.visible)],true);for(const hit of hits){let o=hit.object;while(o&&o.userData.cell===undefined)o=o.parent;if(o){pick(o.userData.cell);break;}}});
- function resize(){const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();}
+ function resize(){const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;const aspect=w/h,oldAspect=camera.aspect,dir=camera.position.clone().sub(control.target).normalize(),distance=camera.position.distanceTo(control.target);renderer.setSize(w,h,false);camera.aspect=aspect;camera.updateProjectionMatrix();if(Math.abs(aspect-oldAspect)>.001){const previous=fitDistance(dir,oldAspect),next=fitDistance(dir,aspect);control.maxDistance=Math.max(45,next*1.8);camera.position.copy(control.target).addScaledVector(dir,Math.max(control.minDistance,Math.min(control.maxDistance,distance/previous*next)));lastFit=next;control.update();}}
  new ResizeObserver(resize).observe(host);resize();
- renderer.setAnimationLoop(()=>{control.update();for(const g of pieces.values())if(g.userData.target)g.position.lerp(g.userData.target,.18);renderer.render(world,camera);});
- return {sync,resetCamera,resize};
+ renderer.setAnimationLoop(()=>{if(host.hidden||document.hidden)return;control.update();for(const g of pieces.values())if(g.userData.target)g.position.lerp(g.userData.target,.18);renderer.render(world,camera);});
+ return {sync,resetCamera,topView,resize};
 }
