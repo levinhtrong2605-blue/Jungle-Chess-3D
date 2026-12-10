@@ -1,3 +1,39 @@
 <!doctype html>
-<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#102a22"><title>Jungle Chess 3D | Đấu thú kỳ</title><link rel="stylesheet" href="./style.css"><script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"}}</script></head>
-<body><header><div class="brand"><span class="mark">J</span><div><strong>JUNGLE CHESS</strong><small>ĐẤU THÚ KỲ · 3D</small></div></div><span class="version">ALPHA 0.1</span></header><main><aside class="panel"><p class="eyebrow">TRẬN ĐẤU</p><h1>Cuộc chiến<br>rừng xanh</h1><label>Chế độ<select id="mode"><option value="ai">Đấu với máy</option><option value="local">Hai người</option></select></label><label>Độ khó<select id="level"><option value="1">Dễ</option><option value="2" selected>Vừa</option><option value="3">Khó</option></select></label><button id="new">Ván đấu mới</button><button id="undo" class="secondary">Hoàn tác</button><div class="rule"><h3>Cách chơi</h3><p>Chọn thú của mình, sau đó chọn ô được đánh dấu. Tiến vào hang đối phương để thắng.</p><p>Chuột bơi và ăn Voi. Hổ, Sư tử nhảy sông khi không có Chuột cản đường.</p></div></aside><section class="arena"><div class="score"><div class="team"><span class="dot red"></span><div>Đội đỏ<small id="redCount">8 quân</small></div></div><div id="status" role="status">Lượt đội đỏ</div><div class="team"><span class="dot blue"></span><div>Đội xanh<small id="blueCount">8 quân</small></div></div></div><div id="scene"><div id="loading">Đang tải bàn cờ...</div></div><div class="toolbar"><button id="camera" class="secondary">Đặt lại camera</button><button id="view" class="secondary">Góc nhìn 2D</button><span>Cuộn để zoom · Kéo chuột phải để xoay</span></div><div id="board2d" hidden aria-label="Bàn cờ 2D"></div></section><aside class="panel details"><p class="eyebrow">THÔNG TIN</p><h2 id="selected">Chọn một quân</h2><p id="description">Các ô hợp lệ sẽ phát sáng.</p><h3>Sức mạnh</h3><div id="ranks"></div><h3>Lịch sử</h3><ol id="history"></ol></aside></main><footer>Jungle Chess 3D · Dự án độc lập của Lê Vĩnh Trọng</footer><script type="module" src="./src/app.mjs"></script></body></html>
+<html lang="vi"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#e6ecdf"><title>Jungle Chess 3D · Đấu thú kỳ</title>
+<link rel="stylesheet" href="./style.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"}}</script>
+</head><body>
+<header class="masthead"><a class="brand" href="./" aria-label="Jungle Chess 3D, trang đầu"><span class="mark" aria-hidden="true">J</span><span><strong>JUNGLE CHESS</strong><small>ĐẤU THÚ KỲ / 3D</small></span></a><div class="header-actions"><span class="version">ALPHA · NIGHTLY</span><button id="fullscreen" class="quiet" type="button" title="Toàn màn hình (F)" aria-pressed="false">⛶ <span>Toàn màn hình</span></button><button id="menuBtn" class="quiet" type="button">☰ <span>Menu</span></button></div></header>
+<main id="game" class="game">
+ <section class="matchline"><div><p class="eyebrow">ĐẤU TRƯỜNG / 01</p><h1>Thung lũng hoang dã</h1></div><div class="matchmeta"><span id="modeLabel">Đấu với máy · Vừa</span><span id="plyLabel">Lượt 01</span></div></section>
+ <aside id="redHud" class="hud red" aria-label="Đội đỏ">
+  <div class="identity"><span class="crest" aria-hidden="true">🦁</span><div><p class="eyebrow">P1 · ĐỎ</p><h2 id="redName">Bạn</h2><small id="redTurn">Đang đi</small></div></div>
+  <div class="count"><span><strong id="redCount">8</strong><small>/ 8 quân</small></span><div class="meter" aria-hidden="true"><i id="redMeter"></i></div></div>
+  <div class="inventory" id="redRoster" aria-label="Quân đội đỏ"></div>
+  <div class="captures"><p class="eyebrow">Đã bắt</p><div id="redCaptured">—</div></div>
+  <div class="hud-bottom"><span>Hang phía dưới · D1</span></div>
+ </aside>
+ <section class="arena" aria-label="Bàn cờ">
+  <div class="stage-head"><div class="turn" role="status" id="status">Lượt đội đỏ</div><span class="board-spec">7 × 9</span></div>
+  <div id="viewport" class="viewport">
+   <div id="scene" hidden aria-label="Bàn cờ 3D"></div>
+   <div id="board2d" aria-label="Bàn cờ 2D"></div>
+   <div id="result" class="result" hidden><div><p class="eyebrow">KẾT QUẢ TRẬN ĐẤU</p><h2 id="resultTitle"></h2><p id="resultReason"></p><button id="nextGame" type="button">Ván đấu mới</button><button id="review" type="button" class="quiet">Xem bàn cờ</button></div></div>
+  </div>
+  <div class="stage-tools"><div class="toolgroup"><button type="button" id="undo" class="quiet" title="Hoàn tác (U)">↶ Hoàn tác</button><button type="button" id="view" class="quiet" disabled>Đang tải 3D…</button><button type="button" id="topView" class="quiet" title="Nhìn từ trên (V)" disabled>Nhìn từ trên</button><button type="button" id="camera" class="quiet" title="Đặt lại camera (C)" disabled>Đặt lại góc</button></div><span id="viewNote">Bàn 2D · Chọn quân rồi chọn ô</span></div>
+  <div class="selection"><div><strong id="selected">Chọn một quân</strong><span id="description">Các ô có thể đi sẽ được đánh dấu.</span></div><div class="legend" aria-label="Chú giải"><span><i class="swatch river"></i>Sông</span><span><i class="swatch trap"></i>Bẫy</span><span><i class="swatch den"></i>Hang</span></div></div>
+ </section>
+ <aside id="blueHud" class="hud blue" aria-label="Đội xanh">
+  <div class="identity"><span class="crest" aria-hidden="true">🐯</span><div><p class="eyebrow">P2 · XANH</p><h2 id="blueName">Máy</h2><small id="blueTurn">Đang chờ</small></div></div>
+  <div class="count"><span><strong id="blueCount">8</strong><small>/ 8 quân</small></span><div class="meter" aria-hidden="true"><i id="blueMeter"></i></div></div>
+  <div class="inventory" id="blueRoster" aria-label="Quân đội xanh"></div>
+  <div class="captures"><p class="eyebrow">Đã bắt</p><div id="blueCaptured">—</div></div>
+  <div class="hud-bottom"><span>Hang phía trên · D9</span></div>
+ </aside>
+ <section class="below"><details open><summary>Nhật ký nước đi <span id="historyCount">0</span></summary><ol id="history"></ol><p id="emptyHistory">Chưa có nước đi nào.</p></details><details><summary>Luật chơi &amp; sức mạnh</summary><p>Di chuyển ngang hoặc dọc. Chuột bơi và ăn Voi; Hổ và Sư tử nhảy sông nếu đường trống. Quân vào bẫy đối phương mất sức mạnh. Vào hang địch, ăn hết quân địch hoặc làm địch hết nước đi để thắng. Không được vào hang mình.</p><div id="ranks" class="ranks"></div></details></section>
+</main>
+<footer>Jungle Chess 3D · Dự án độc lập của Lê Vĩnh Trọng</footer>
+<dialog id="menu" class="menu" aria-labelledby="menuTitle"><div class="menu-art"><span class="menu-seal" aria-hidden="true">♧</span><p class="eyebrow">JUNGLE CHESS / 3D</p><h2 id="menuTitle">Luật của<br>rừng xanh.</h2><p>Tám chiến binh. Hai lãnh địa. Một cuộc đấu trí.</p><div class="menu-animals" aria-hidden="true">🐘 🦁 🐅 🐀</div></div><div class="menu-form"><p class="eyebrow">THIẾT LẬP TRẬN ĐẤU</p><label for="mode">Đối thủ</label><select id="mode"><option value="ai">Đấu với máy</option><option value="local">Hai người cùng thiết bị</option></select><label for="level">Độ khó của máy</label><select id="level"><option value="1">Dễ</option><option value="2" selected>Vừa</option><option value="3">Khó</option></select><button id="new" type="button">Bắt đầu ván mới →</button><button id="resume" type="button" class="quiet" hidden>Tiếp tục ván hiện tại</button><p class="menu-help">Chuột / cảm ứng: chọn thú, chọn ô. Có thể chuyển sang 2D bất kỳ lúc nào.</p></div></dialog>
+<script type="module" src="./src/app.mjs"></script></body></html>
