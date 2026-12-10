@@ -43,7 +43,7 @@ export function createScene(host,pick){
    const w=mesh(world,box,0x84bcc3,x-.18+j*.35,.002,z+(j?-.22:.19),.23,.009,.028,false);
    ripples.push({mesh:w,x:w.position.x,phase:i*.41+j*2});
   }
-  marks.push(marker(i,.29,moveMat,.135));trails.push(marker(i,.41,trailMat,.12));
+  marks.push(marker(i,.29,moveMat,.135));trails.push(marker(i,.47,trailMat,.12));
  }
  // Decorative scenery is batched by shared geometry and material, independent of picking.
  let seed=419;function rand(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;}
@@ -68,6 +68,7 @@ export function createScene(host,pick){
   const m=new T.InstancedMesh(geo,mat(color),items.length);items.forEach((matrix,i)=>m.setMatrixAt(i,matrix));m.instanceMatrix.needsUpdate=true;m.castShadow=true;m.receiveShadow=true;world.add(m);
  }
  const group=new T.Group();world.add(group);const pieces=new Map(),labelTextures=new Map();
+ const hitGeometry=new T.BoxGeometry(.80,1.0,.80),hitMaterial=new T.MeshBasicMaterial({visible:false});
  // Original procedural silhouettes. The front of each model is local -Z.
  // Profiles: body width/height/length, head size, palette, leg height.
  const profiles=[null,
@@ -145,7 +146,7 @@ export function createScene(host,pick){
   a.rotation.y=p>0?0:Math.PI;
   const tag=label(rank);if(tag)g.add(tag);
   // Raycast one simple volume per stationary piece, rather than all detail meshes.
-  const hit=new T.Mesh(new T.BoxGeometry(.80,1.0,.80),new T.MeshBasicMaterial({visible:false}));
+  const hit=new T.Mesh(hitGeometry,hitMaterial);
   hit.position.y=.50;g.add(hit);g.userData.hit=hit;
   g.userData.body=a;g.userData.limbs=limbs;g.userData.tail=tail;group.add(g);return g;
  }
@@ -170,7 +171,7 @@ export function createScene(host,pick){
    else if(snap||!g.userData.fade){g.visible=false;g.userData.motion=null;g.userData.fade=null;g.userData.cell=-1;}
   }
   for(let i=0;i<63;i++){
-   const target=targets.find(t=>t.to===i);marks[i].visible=i===selected||!!target;marks[i].material=i===selected?selectedMat:target?.captured?captureMat:moveMat;
+   const target=targets.find(t=>t.to===i);marks[i].visible=i===selected||!!target;marks[i].material=i===selected?selectedMat:target?.captured?captureMat:moveMat;marks[i].scale.setScalar((i===selected||!!target?.captured)? .46:.29);
    trails[i].visible=!!lastMove&&(lastMove.from===i||lastMove.to===i);
   }
   previous=s;
