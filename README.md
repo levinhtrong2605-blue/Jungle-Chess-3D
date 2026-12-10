@@ -22,6 +22,8 @@ Với Node.js:
 node tests/engine.test.mjs
 node tests/engine.extended.test.mjs
 node tests/ui.smoke.test.mjs
+node tests/motion.test.mjs
+node tests/scene.smoke.test.mjs
 ```
 
 ## Triển khai
@@ -33,11 +35,12 @@ Bàn 7 × 9, 8 quân mỗi đội. Chuột bơi; Hổ/Sư tử nhảy sông khi 
 ## Kiến trúc
 - src/engine.mjs: luật, trạng thái, AI minimax alpha-beta.
 - src/app.mjs: điều khiển trận, lịch sử, giao diện 2D.
-- src/scene.mjs: cảnh 3D Three.js, mô hình hình khối tự tạo.
+- src/scene.mjs: cảnh 3D Three.js, tám tạo hình thú thủ công bằng hình khối, sông động, hang/bẫy, hiệu ứng và raycast.
+- src/motion.mjs: phát hiện chuyển trạng thái và nội suy chuyển động độc lập với WebGL.
 - tests/engine.test.mjs: kiểm thử logic và mô phỏng.
 
 ## Giới hạn Alpha
-Chưa có multiplayer online, âm thanh, mô hình động vật chuyên nghiệp, hoạt ảnh chiến đấu, lưu ván. AI tìm kiếm lặp sâu dần (độ sâu tối đa 1/2/4 nửa lượt, giới hạn 3000/3000/9000 nút), giữ kết quả độ sâu hoàn thành cuối cùng; chưa được đánh giá sức chơi và vẫn chạy trên luồng giao diện. Đã kiểm thử mô phỏng bộ điều khiển UI và toán học camera; chưa kiểm tra trực quan trên trình duyệt thực tế. Không sử dụng tài nguyên ZingPlay.
+Đã có hoạt ảnh đi/nhảy/ăn quân (quân bị bắt thu nhỏ), mô hình thú procedural có nhãn tên/cấp và cảnh rừng sáng; không dùng mô hình tải ngoài. Chưa có multiplayer online, âm thanh, mô hình động vật chuyên nghiệp, hiệu ứng chiến thắng nâng cao hoặc lưu ván. AI tìm kiếm lặp sâu dần (độ sâu tối đa 1/2/4 nửa lượt, giới hạn 3000/3000/9000 nút), giữ kết quả độ sâu hoàn thành cuối cùng; chưa được đánh giá sức chơi và vẫn chạy trên luồng giao diện. Đã kiểm thử mô phỏng bộ điều khiển UI, toán học camera, đường chuyển động và vòng đời cảnh 3D bằng mock; chưa kiểm tra trực quan trên trình duyệt thực tế, chưa đo FPS. Hỗ trợ prefers-reduced-motion để bỏ hoạt ảnh di chuyển. Vòng vàng đánh dấu ô đi/chọn, vòng đỏ đánh dấu ô có thể ăn quân, vòng nhạt đánh dấu nước gần nhất. Không sử dụng tài nguyên ZingPlay.
 
 ## Tiến độ nightly
 Xem [nhật ký nâng cấp và kiểm thử](docs/NIGHTLY_PROGRESS.md). Luật hòa 3 lần lặp thế / 200 nửa lượt là quy ước dự án, không phải luật thống nhất của mọi biến thể cờ thú.
