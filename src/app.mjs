@@ -1,11 +1,27 @@
 import {initial,legalMoves,play,chooseMove,names,symbols,square,terrain,rankAt} from './engine.mjs';
+import {SAVE_KEY,MAX_PLIES,freshClock,chargeClock,formatClock,serializeSession,restoreSession} from './session.mjs';
 const $=id=>document.getElementById(id);
 let states=[initial()],moves=[],selected=null,busy=false,epoch=0,scene=null,mode='ai',level=2,twoD=true,started=false,reviewed=false;
-const state=()=>states.at(-1);
+let seconds=0,clocks=[freshClock(0)],remaining=freshClock(0),outcome=null,anchor=null,aiWorker=null,aiWatch=null,audio=null,sound=false,surrenderPending=false;
+const now=()=>performance.now();
+const state=()=>outcome?{...states.at(-1),...outcome}:states.at(-1);
+function paintClock(){for(const [i,id] of ['redClock','blueClock'].entries()){$(id).textContent=seconds?formatClock(remaining[i]):'—';$(id).className='clock'+(seconds&&remaining[i]<=30000?' low':'');}}
+function running(){return started&&seconds>0&&!$('menu').open&&state().winner===null&&!surrenderPending;}
+function beginClock(){anchor=running()?now():null;paintClock();}
+function settleClock(){if(anchor===null)return false;const t=now();remaining=chargeClock(remaining,state().turn,Math.max(0,t-anchor));anchor=t;paintClock();if(remaining[state().turn===1?0:1]===0){outcome={winner:-state().turn,reason:'timeout'};anchor=null;selected=null;cancelAi();reviewed=false;render();tone('end');return true;}return false;}
+function pauseClock(){settleClock();anchor=null;}
+function message(s){$('sessionNote').textContent=s;$('menuNote').textContent=s;}
+function tone(kind='move'){if(!sound)return;try{const C=globalThis.AudioContext||globalThis.webkitAudioContext;if(!C)return;audio??=new C();if(audio.state!=='running'){audio.resume().catch(()=>{});return;}const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime;o.type='sine';o.frequency.setValueAtTime(kind==='end'?550:kind==='capture'?220:420,t);o.frequency.exponentialRampToValueAtTime(kind==='end'?820:kind==='capture'?130:310,t+.13);g.gain.setValueAtTime(.065,t);g.gain.exponentialRampToValueAtTime(.001,t+.18);o.connect(g);g.connect(audio.destination);o.start(t);o.stop(t+.19);}catch{}}
+function moveRecord(s,m){const p=s.board[m.from],captured=s.board[m.to];return {from:m.from,to:m.to,text:team(p)+' · '+names[Math.abs(p)]+' '+square(m.from)+' → '+square(m.to)+(captured?' × '+names[Math.abs(captured)]:'')};}
+function save(){if(!started)return;settleClock();try{if(moves.length>MAX_PLIES)throw Error('too long');localStorage.setItem(SAVE_KEY,serializeSession({mode,level,seconds,moves,clocks,remaining,outcome}));message('Đã lưu ván trên thiết bị này.');}catch{message('Không thể lưu: bộ nhớ bị chặn, đầy hoặc ván quá dài.');}}
+function load(){try{const raw=localStorage.getItem(SAVE_KEY);if(!raw){message('Chưa có ván đã lưu.');return;}const d=restoreSession(raw);cancelAi();anchor=null;({mode,level,seconds,states,clocks,remaining,outcome}=d);moves=d.moves.map((m,i)=>moveRecord(states[i],m));selected=null;reviewed=false;started=true;surrenderPending=false;$('mode').value=mode;$('level').value=String(level);$('clockMode').value=String(seconds);if($('menu').open)$('menu').close();beginClock();render();ai();message('Đã tải ván đã lưu.');}catch{message('Không thể tải: bản lưu hỏng, không tương thích hoặc bộ nhớ bị chặn.');}}
+function surrender(){if(!started||state().winner!==null||$('menu').open)return;pauseClock();if(state().winner!==null)return;cancelAi();surrenderPending=true;$('surrenderDialog').showModal();render();}
+function closeSurrender(confirm){if(!surrenderPending)return;surrenderPending=false;if(confirm){outcome={winner:mode==='ai'?-1:-state().turn,reason:'surrender'};selected=null;reviewed=false;tone('end');}$('surrenderDialog').close();beginClock();render();ai();}
+
 const targets=()=>selected===null?[]:legalMoves(state(),selected);
 const levels=['','Dễ','Vừa','Khó'];
 const terrains={land:'đất',water:'sông',trap:'bẫy',den:'hang'};
-const reasons={den:'Đã tiến vào hang đối phương.',capture:'Đã bắt hết quân đối phương.',blocked:'Đối phương không còn nước đi.',repetition:'Thế cờ lặp lại ba lần.',quiet:'200 nửa lượt không ăn quân.'};
+const reasons={den:'Đã tiến vào hang đối phương.',capture:'Đã bắt hết quân đối phương.',blocked:'Đối phương không còn nước đi.',repetition:'Thế cờ lặp lại ba lần.',quiet:'200 nửa lượt không ăn quân.',timeout:'Đối phương hết giờ.',surrender:'Đối phương đã đầu hàng.'};
 const team=p=>p>0?'Đỏ':'Xanh';
 const buttons=[];
 for(let i=0;i<63;i++){
@@ -32,27 +48,33 @@ function render(){
  $('status').className='turn'+(s.winner!==null?' finished':s.turn===-1?' blue':'');
  $('selected').textContent=selected===null?'Chọn một quân':symbols[Math.abs(s.board[selected])]+' '+names[Math.abs(s.board[selected])]+' · '+square(selected);
  $('description').textContent=selected===null?'Chọn thú của đội đang đi.':ts.length+' nước đi hợp lệ · Sức mạnh '+rankAt(s.board[selected],selected);
- $('undo').disabled=states.length===1;$('historyCount').textContent=moves.length;$('emptyHistory').hidden=moves.length>0;
+ $('undo').disabled=states.length===1||!!outcome;$('save').disabled=!started;$('surrender').disabled=!started||s.winner!==null||surrenderPending;paintClock();$('historyCount').textContent=moves.length;$('emptyHistory').hidden=moves.length>0;
  $('history').replaceChildren(...moves.slice().reverse().map(m=>{const li=document.createElement('li');li.textContent=m.text;return li;}));
  for(let i=0;i<63;i++){const p=s.board[i],t=terrain(i),valid=ts.some(m=>m.to===i),{b,piece}=buttons[i];b.className=[t,p>0?'positive':p<0?'negative':'',selected===i?'chosen':'',valid?'target':'',last&&(last.from===i||last.to===i)?'last':''].join(' ');piece.textContent=p?symbols[Math.abs(p)]:t==='den'?'⌂':t==='trap'?'×':'';b.title=square(i)+' · '+terrains[t]+(p?' · '+team(p)+' '+names[Math.abs(p)]+', sức mạnh '+rankAt(p,i):'')+(valid?' · nước đi hợp lệ':'');b.setAttribute('aria-label',b.title);b.setAttribute('aria-pressed',String(selected===i));}
  $('result').hidden=s.winner===null||reviewed;
  if(s.winner!==null){$('resultTitle').textContent=s.winner===0?'Hòa trận':'Đội '+team(s.winner)+' chiến thắng!';$('resultReason').textContent=reasons[s.reason]||'Trận đấu đã kết thúc.';}
  scene?.sync(s,selected,ts);
 }
-function commit(m){const s=state(),p=s.board[m.from];states.push(play(s,m.from,m.to));moves.push({from:m.from,to:m.to,text:team(p)+' · '+names[Math.abs(p)]+' '+square(m.from)+' → '+square(m.to)+(m.captured?' × '+names[Math.abs(m.captured)]:'')});selected=null;reviewed=false;render();}
-function cancelAi(){epoch++;busy=false;}
-function ai(){if(!started||$('menu').open||busy||mode!=='ai'||state().turn!==-1||state().winner!==null)return;busy=true;render();const token=++epoch;setTimeout(()=>{if(token!==epoch)return;let m;try{m=chooseMove(state(),level);}catch(e){console.error(e);m=legalMoves(state())[0];}busy=false;if(m)commit(m);else render();},140);}
-function pick(i){const s=state();if(!started||$('menu').open||busy||s.winner!==null||(mode==='ai'&&s.turn===-1))return;if(Math.sign(s.board[i])===s.turn){selected=selected===i?null:i;render();return;}const m=targets().find(m=>m.to===i);if(m){commit(m);ai();}else{selected=null;render();}}
-function reset(){cancelAi();states=[initial()];moves=[];selected=null;reviewed=false;mode=$('mode').value;level=Number($('level').value);started=true;if($('menu').open)$('menu').close();render();}
-function undo(){if(!started||states.length===1||$('menu').open)return;cancelAi();states.pop();moves.pop();if(mode==='ai'&&state().turn===-1&&states.length>1){states.pop();moves.pop();}selected=null;reviewed=false;render();ai();}
-function openMenu(){if($('menu').open)return;cancelAi();$('mode').value=mode;$('level').value=String(level);$('level').disabled=mode!=='ai';$('resume').hidden=!started;render();$('menu').showModal();}
-$('menuBtn').onclick=openMenu;$('new').onclick=reset;$('nextGame').onclick=openMenu;$('resume').onclick=()=> $('menu').close();$('menu').addEventListener('cancel',e=>{if(!started)e.preventDefault();});$('menu').addEventListener('close',()=>{render();ai();});
+function commit(m){if(settleClock()||state().winner!==null)return;const s=state();states.push(play(s,m.from,m.to));moves.push(moveRecord(s,m));clocks.push(remaining.slice());selected=null;reviewed=false;beginClock();render();tone(state().winner!==null?'end':m.captured?'capture':'move');}
+function cancelAi(){epoch++;busy=false;if(aiWorker){aiWorker.terminate();aiWorker=null;}if(aiWatch!==null){clearTimeout(aiWatch);aiWatch=null;}}
+function ai(){if(!started||$('menu').open||surrenderPending||busy||mode!=='ai'||state().turn!==-1||state().winner!==null)return;busy=true;render();const token=++epoch;
+ function finish(candidate){if(token!==epoch)return;cancelAi();if(settleClock())return;const ms=legalMoves(state()),m=ms.find(x=>x.from===candidate?.from&&x.to===candidate?.to)||ms[0];if(m)commit(m);else render();}
+ function fallback(){if(token!==epoch)return;let m;try{m=chooseMove(state(),1);}catch{}finish(m);}
+ setTimeout(()=>{if(token!==epoch)return;try{if(typeof Worker==='undefined')return fallback();const w=new Worker(new URL('./ai-worker.mjs',import.meta.url),{type:'module'});aiWorker=w;w.onmessage=({data})=>{if(data?.token!==token||data.error)return fallback();finish(data.move);};w.onerror=()=>fallback();aiWatch=setTimeout(fallback,8000);w.postMessage({token,state:state(),level});}catch{fallback();}},140);
+}
+function pick(i){const s=state();if(!started||$('menu').open||surrenderPending||busy||s.winner!==null||(mode==='ai'&&s.turn===-1))return;if(settleClock())return;if(Math.sign(s.board[i])===s.turn){selected=selected===i?null:i;render();return;}const m=targets().find(m=>m.to===i);if(m){commit(m);ai();}else{selected=null;render();}}
+function reset(){cancelAi();anchor=null;outcome=null;states=[initial()];moves=[];selected=null;reviewed=false;mode=$('mode').value;level=Number($('level').value);seconds=Number($('clockMode').value||0);remaining=freshClock(seconds);clocks=[remaining.slice()];started=true;if($('menu').open)$('menu').close();beginClock();render();message('Ván mới đã bắt đầu.');}
+function undo(){if(!started||states.length===1||$('menu').open||surrenderPending||outcome)return;if(settleClock())return;cancelAi();states.pop();moves.pop();clocks.pop();if(mode==='ai'&&state().turn===-1&&states.length>1){states.pop();moves.pop();clocks.pop();}remaining=clocks.at(-1).slice();selected=null;reviewed=false;beginClock();render();ai();}
+function openMenu(){if($('menu').open||surrenderPending)return;pauseClock();cancelAi();$('clockMode').value=String(seconds);$('mode').value=mode;$('level').value=String(level);$('level').disabled=mode!=='ai';$('resume').hidden=!started;render();$('menu').showModal();}
+$('menuBtn').onclick=openMenu;$('new').onclick=reset;$('nextGame').onclick=openMenu;$('resume').onclick=()=> $('menu').close();$('menu').addEventListener('cancel',e=>{if(!started)e.preventDefault();});$('menu').addEventListener('close',()=>{beginClock();render();ai();});
+$('save').onclick=save;$('load').onclick=load;$('surrender').onclick=surrender;$('confirmSurrender').onclick=()=>closeSurrender(true);$('cancelSurrender').onclick=()=>closeSurrender(false);$('surrenderDialog').addEventListener('cancel',e=>{e.preventDefault();closeSurrender(false);});$('sound').onclick=()=>{sound=!sound;$('sound').textContent=sound?'Âm thanh: bật':'Âm thanh: tắt';$('sound').setAttribute('aria-pressed',String(sound));if(sound)tone();};
+setInterval(()=>{if(running())settleClock();},150);
 $('mode').onchange=()=>{$('level').disabled=$('mode').value!=='ai';};$('undo').onclick=undo;$('review').onclick=()=>{reviewed=true;render();};
 $('camera').onclick=()=>scene?.resetCamera();$('topView').onclick=()=>scene?.topView();
 function view(v){twoD=v;$('board2d').hidden=!v;$('scene').hidden=v;$('camera').disabled=v||!scene;$('topView').disabled=v||!scene;$('view').textContent=scene?(v?'Chuyển 3D':'Chuyển 2D'):'Đang tải 3D…';$('viewNote').textContent=v?'2D · Dùng chuột, cảm ứng hoặc phím mũi tên':'3D · Kéo chuột phải để xoay · Cuộn để zoom';if(!v)scene?.resize();}
 $('view').onclick=()=>{if(scene)view(!twoD);};
 async function fullscreen(){try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch(e){$('viewNote').textContent='Trình duyệt không hỗ trợ toàn màn hình lúc này.';}}
 $('fullscreen').onclick=fullscreen;$('fullscreen').disabled=!document.documentElement.requestFullscreen;document.addEventListener('fullscreenchange',()=>{$('fullscreen').setAttribute('aria-pressed',String(!!document.fullscreenElement));$('fullscreen').title=document.fullscreenElement?'Thoát toàn màn hình (F)':'Toàn màn hình (F)';$('fullscreen').querySelector('span').textContent=document.fullscreenElement?'Thoát toàn màn hình':'Toàn màn hình';$('fullscreen').setAttribute('aria-label',document.fullscreenElement?'Thoát toàn màn hình':'Toàn màn hình');scene?.resize();});
-document.addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||e.repeat||$('menu').open||['INPUT','SELECT','TEXTAREA','BUTTON'].includes(e.target.tagName))return;switch(e.key.toLowerCase()){case 'u':undo();break;case 'c':if(!twoD)scene?.resetCamera();break;case 'v':if(!twoD)scene?.topView();break;case 'f':if(!$('fullscreen').disabled)fullscreen();break;case 'escape':openMenu();break;}});
+document.addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||e.repeat||$('menu').open||surrenderPending||['INPUT','SELECT','TEXTAREA','BUTTON'].includes(e.target.tagName))return;switch(e.key.toLowerCase()){case 'u':undo();break;case 'c':if(!twoD)scene?.resetCamera();break;case 'v':if(!twoD)scene?.topView();break;case 'f':if(!$('fullscreen').disabled)fullscreen();break;case 'escape':openMenu();break;}});
 render();view(true);openMenu();
 (async()=>{try{const {createScene}=await import('./scene.mjs');scene=createScene($('scene'),pick);$('view').disabled=false;view(started?twoD:false);render();}catch(e){console.warn('3D unavailable',e);view(true);$('view').disabled=true;$('view').textContent='3D không khả dụng';$('viewNote').textContent='Đang chơi 2D · Kiểm tra mạng hoặc WebGL để dùng 3D.';}})();
