@@ -152,7 +152,7 @@ export function createScene(host,pick){
  let previous=null,lastMove=null;
  const same=(a,b)=>a&&a.ply===b.ply&&a.board.every((p,i)=>p===b.board[i]);
  function sync(s,selected,targets){
-  const unchanged=same(previous,s),m=transition(previous,s),snap=!unchanged&&!m||!!reduced?.matches,active=new Set();
+  const unchanged=same(previous,s),m=transition(previous,s),snap=(!unchanged&&!m)||!!reduced?.matches||host.hidden,active=new Set();
   if(m)lastMove=m;else if(!unchanged)lastMove=null;
   for(let i=0;i<63;i++){
    const p=s.board[i];if(!p)continue;active.add(p);let g=pieces.get(p),fresh=!g;
