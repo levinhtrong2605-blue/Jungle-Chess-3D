@@ -1,6 +1,6 @@
 # Jungle Chess 3D
 
-Dự án cờ thú 3D độc lập của Lê Vĩnh Trọng. Alpha 0.1.
+Dự án cờ thú 3D độc lập của Lê Vĩnh Trọng. Alpha 0.1 — nhánh nightly đang được nâng cấp; main giữ nguyên bản gốc.
 
 ## Chạy trên máy
 Cần Python 3 hoặc một máy chủ HTTP tĩnh. Không cần npm hay API key.
@@ -17,6 +17,7 @@ Mở http://localhost:8000 trên trình duyệt. Three.js 0.169.0 được tải
 Với Node.js:
 ```sh
 node tests/engine.test.mjs
+node tests/engine.extended.test.mjs
 ```
 
 ## Triển khai
@@ -32,4 +33,7 @@ Bàn 7 × 9, 8 quân mỗi đội. Chuột bơi; Hổ/Sư tử nhảy sông khi 
 - tests/engine.test.mjs: kiểm thử logic và mô phỏng.
 
 ## Giới hạn Alpha
-Chưa có multiplayer online, âm thanh, mô hình động vật chuyên nghiệp, hoạt ảnh chiến đấu, lưu ván. AI tìm kiếm độ sâu 1–3, có giới hạn nút; chưa được đánh giá sức chơi. Chưa kiểm tra trực quan trên trình duyệt thực tế. Không sử dụng tài nguyên ZingPlay.
+Chưa có multiplayer online, âm thanh, mô hình động vật chuyên nghiệp, hoạt ảnh chiến đấu, lưu ván. AI tìm kiếm lặp sâu dần (độ sâu tối đa 1/2/4 nửa lượt, giới hạn 3000/3000/9000 nút), giữ kết quả độ sâu hoàn thành cuối cùng; chưa được đánh giá sức chơi và vẫn chạy trên luồng giao diện. Chưa kiểm tra trực quan trên trình duyệt thực tế. Không sử dụng tài nguyên ZingPlay.
+
+## Tiến độ nightly
+Xem [nhật ký nâng cấp và kiểm thử](docs/NIGHTLY_PROGRESS.md). Luật hòa 3 lần lặp thế / 200 nửa lượt là quy ước dự án, không phải luật thống nhất của mọi biến thể cờ thú.
