@@ -4,7 +4,7 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {terrain,names} from './engine.mjs';
 import {transition,motionPose,capturePose} from './motion.mjs';
 import {boardHalfHeight,treeClearsBoard,maxTilt,maxYaw} from './board-camera.mjs';
-export function createScene(host,pick,initialQuality="medium"){
+export function createScene(host,pick,initialQuality="medium",events={}){
  const world=new T.Scene();world.background=new T.Color(0xb3c9a5);world.fog=new T.Fog(0xb3c9a5,19,38);
  const renderer=new T.WebGLRenderer({antialias:true,alpha:false});renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.00;host.append(renderer.domElement);
  const camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 80);
@@ -214,23 +214,49 @@ export function createScene(host,pick,initialQuality="medium"){
  const group=new T.Group();world.add(group);const pieces=new Map();
  const hitGeometry=new T.BoxGeometry(.80,1.0,.80),hitMaterial=new T.MeshBasicMaterial({visible:false});
  function animal(p){
-  const rank=Math.abs(p),g=new T.Group(),{body:a,limbs}=buildBeast(rank);
+  const rank=Math.abs(p),g=new T.Group(),{body:a,limbs,tail}=buildBeast(rank);
   mesh(g,cyl,0xaf9160,0,.022,0,.39,.044,.39,false);
   mesh(g,cyl,p>0?0xad3d34:0x3266a0,0,.069,0,.37,.075,.37);
   a.position.y=.107;a.rotation.y=p>0?0:Math.PI;g.add(a);
   // Raycast one simple volume per stationary piece, rather than all detail meshes.
   const hit=new T.Mesh(hitGeometry,hitMaterial);
   hit.position.y=.50;g.add(hit);g.userData.hit=hit;
-  g.userData.body=a;g.userData.limbs=limbs;group.add(g);return g;
+  g.userData.tail=tail;g.userData.body=a;g.userData.limbs=limbs;group.add(g);return g;
  }
  let previous=null,lastMove=null;
+ let disabled=false,locked=false,celebration=0,beat=0,burstAge=999;
+ const quiet=()=>disabled||!!reduced?.matches;
+ const sparks=Array.from({length:6},()=>mesh(world,sphere,0xd7b579,0,0,0,.02,.02,.02,false));
+ const burstOrigin=new T.Vector3();
+ function clearBurst(){burstAge=999;for(const spark of sparks)spark.visible=false;}
+ clearBurst();
+ function burst(point){burstOrigin.copy(point);burstAge=0;}
+ function interrupt(){
+  previous=null;locked=false;celebration=0;clearBurst();
+  for(const g of pieces.values()){
+   const u=g.userData;
+   u.fade=null;u.motion=null;u.body.rotation.x=u.body.rotation.z=0;u.body.position.y=.107;
+   for(const leg of u.limbs)leg.rotation.x=0;
+  }
+ }
+ function setAnimation(value){disabled=value==='off';interrupt();}
+ function skipPresentation(){
+  if(!locked)return;
+  interrupt();
+  events.finished?.();
+ }
+ reduced?.addEventListener?.('change',()=>{if(quiet())skipPresentation();});
+ document.addEventListener?.('visibilitychange',()=>{if(document.hidden)skipPresentation();});
  const destinations=new Set();
  const same=(a,b)=>a&&a.ply===b.ply&&a.board.every((p,i)=>p===b.board[i]);
  function sync(s,selected,targets){
   renderer.shadowMap.needsUpdate=true;
   destinations.clear();
   for(const move of targets)destinations.add(move.to);
-  const unchanged=same(previous,s),m=transition(previous,s),snap=(!unchanged&&!m)||!!reduced?.matches||host.hidden,active=new Set();
+  const unchanged=same(previous,s),m=transition(previous,s),snap=(!unchanged&&!m)||quiet()||host.hidden||document.hidden,active=new Set();
+  if(m&&!snap)locked=true;
+  if(previous && previous.winner==null && s.winner && !quiet() && !host.hidden && !document.hidden){celebration=440;locked=true;}
+  if(snap&&!celebration){locked=false;clearBurst();}
   if(m)lastMove=m;else if(!unchanged)lastMove=null;
   for(let i=0;i<63;i++){
    const p=s.board[i];if(!p)continue;active.add(p);let g=pieces.get(p),fresh=!g;
@@ -239,12 +265,15 @@ export function createScene(host,pick,initialQuality="medium"){
    if(fresh||snap||wasHidden){g.position.copy(location(i));g.userData.motion=null;g.userData.body.rotation.y=p>0?0:Math.PI;}
    else if(m?.piece===p){
     const from=g.position.clone(),to=location(i),dx=to.x-from.x,dz=to.z-from.z;
-    g.userData.body.rotation.y=Math.atan2(-dx,-dz);g.userData.motion={...m,origin:from,destination:to,elapsed:0};
+    const startYaw=g.userData.body.rotation.y,endYaw=Math.atan2(-dx,-dz);
+    const delta=Math.atan2(Math.sin(endYaw-startYaw),Math.cos(endYaw-startYaw));
+    const swim=Math.abs(p)===1 && [m.from,m.to].some(i=>terrain(i)==='water');
+    g.userData.motion={...m,swim,startYaw,delta,origin:from,destination:to,elapsed:0};
    }
    g.scale.setScalar(selected===i?1.035:1);
   }
   for(const [p,g] of pieces)if(!active.has(p)){
-   if(m?.captured===p&&!snap){g.userData.motion=null;g.userData.fade={elapsed:-(m.jump?350:230),base:g.position.y};g.userData.cell=-1;}
+   if(m?.captured===p&&!snap){g.userData.motion=null;g.userData.fade={elapsed:-((m.jump?490:350)*.77),base:g.position.y};g.userData.cell=-1;}
    else if(snap||!g.userData.fade){g.visible=false;g.userData.motion=null;g.userData.fade=null;g.userData.cell=-1;}
   }
   for(let i=0;i<63;i++){
@@ -254,16 +283,59 @@ export function createScene(host,pick,initialQuality="medium"){
   previous=s;
  }
  function animatePieces(dt){
-  for(const g of pieces.values()){
-   if(!g.visible)continue;const u=g.userData;
-   if(u.fade){u.fade.elapsed+=dt;if(u.fade.elapsed>=0){const pose=capturePose(u.fade.elapsed);g.scale.setScalar(pose.scale);g.position.y=u.fade.base+pose.lift;if(pose.done){g.visible=false;u.fade=null;}}continue;}
-   if(u.motion){
-    const m=u.motion;m.elapsed+=dt;const pose=motionPose(m,m.elapsed);
+  beat+=dt*.006;
+  let moving=false;
+  for(const [p,g] of pieces){
+   if(!g.visible)continue;
+   const u=g.userData,body=u.body;
+   u.tail.rotation.y=quiet()?0:Math.sin(beat+p*.83)*(u.selected?.31:.14);
+   body.rotation.x=body.rotation.z=0;body.position.y=.107;
+   if(u.fade){
+    const f=u.fade;f.elapsed+=dt;
+    if(f.elapsed>=0){
+     const pose=capturePose(f.elapsed);u.phase=f.elapsed<85?'hit':'defeat';
+     body.rotation.z=Math.sin(Math.min(1,f.elapsed/160)*Math.PI)*.45;
+     g.scale.setScalar(pose.scale);g.position.y=f.base+pose.lift;
+     if(pose.done){g.visible=false;u.fade=null;}
+    }
+    moving ||= !!u.fade;
+   }else if(u.motion){
+    const m=u.motion;m.elapsed+=dt;const pose=motionPose(m,m.elapsed);u.phase=pose.phase;
+    body.rotation.y=m.startYaw+m.delta*pose.turn;
     g.position.copy(m.origin).lerp(m.destination,pose.progress);g.position.y+=pose.lift;
-    for(let i=0;i<u.limbs.length;i++)u.limbs[i].rotation.x=Math.sin(pose.progress*Math.PI*4)*(i%2?-.25:.25);
-    if(pose.done){g.position.copy(m.destination);u.motion=null;for(const leg of u.limbs)leg.rotation.x=0;}
-   }else for(const leg of u.limbs)leg.rotation.x=0;
+    const stride=Math.sin(pose.progress*Math.PI*4);
+    for(let i=0;i<u.limbs.length;i++)u.limbs[i].rotation.x=stride*(i%3?-.30:.30);
+    if(m.swim){body.position.y-=.043*Math.sin(Math.PI*pose.progress);body.rotation.z=stride*.09;}
+    if(m.jump)body.rotation.x=.20*Math.sin(2*Math.PI*pose.progress);
+    if(m.captured)body.rotation.x+=.40*Math.sin(Math.PI*pose.impact);
+    if(m.captured && pose.impact>0 && !m.struck){m.struck=true;burst(m.destination);events.impact?.();}
+    if(pose.done){
+     if(m.jump&&!m.captured)burst(m.destination);
+     g.position.copy(m.destination);u.motion=null;for(const leg of u.limbs)leg.rotation.x=0;
+    }
+    moving ||= !!u.motion;
+   }else{
+    const wave=Math.sin(beat+p*.83);
+    u.phase=previous?.winner===Math.sign(p)?'victory':u.selected?'selected':'idle';
+    if(!quiet()){
+     body.position.y+=.008*wave+(u.selected?.025:0);
+     body.rotation.x=u.selected?-.115:.022*wave;
+     if(u.phase==='victory' && !moving && celebration>0){
+      body.position.y+=.11*Math.sin(Math.PI*celebration/440);
+      body.rotation.x-=.20*Math.sin(Math.PI*celebration/440);
+     }
+    }
+   }
   }
+  if(!moving)celebration=Math.max(0,celebration-dt);
+  if(burstAge<220){
+   burstAge+=dt;const t=Math.min(1,burstAge/220);
+   sparks.forEach((s,i)=>{const a=i*Math.PI/3;s.visible=t<1;
+    s.position.set(burstOrigin.x+Math.cos(a)*t*.36,burstOrigin.y+.1+Math.sin(Math.PI*t)*.19,burstOrigin.z+Math.sin(a)*t*.36);
+    s.scale.setScalar(.025*(1-t));});
+  }
+  if(locked&&!moving&&!celebration){locked=false;events.finished?.();}
+
  }
  const ray=new T.Raycaster(),pointer=new T.Vector2(),fingers=new Set();let start=null;
  renderer.domElement.setAttribute('aria-label','Bàn cờ 3D. Có thể chuyển 2D để dùng bàn phím.');
@@ -302,10 +374,10 @@ export function createScene(host,pick,initialQuality="medium"){
   if(host.hidden||document.hidden)return;
   control.update();
   for(const g of pieces.values())if(g.userData.motion||g.userData.fade){renderer.shadowMap.needsUpdate=true;break;}
-  animatePieces(reduced?.matches?1000:dt);
+  animatePieces(quiet()?1000:dt);
   if(!reduced?.matches)worldTime+=dt;
   clock.value=worldTime*.001;
   renderer.render(world,camera);
  });
- return {sync,resetCamera,topView,resize,setQuality};
+ return {interrupt,setAnimation,isAnimating:()=>locked,sync,resetCamera,topView,resize,setQuality};
 }

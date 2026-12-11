@@ -65,7 +65,7 @@ Xem [nhật ký nâng cấp và kiểm thử](docs/NIGHTLY_PROGRESS.md). Luật 
 ### Mô hình linh thú
 Mở `models.html` để xem và xoay tám mẫu dùng trực tiếp trên bàn cờ.
 Hình học, màu lông, hoa văn và trang sức được tạo riêng trong `src/beasts.mjs`, theo giấy phép MIT của dự án. Không dùng mô hình hoặc texture bên ngoài.
-Mỗi loài dùng chung hình học giữa hai đội. Thân, đầu và các chi tiết cố định được gộp thành một mesh có màu theo đỉnh; bốn chân còn độc lập để giữ hoạt ảnh bước đi.
+Mỗi loài dùng chung hình học giữa hai đội. Thân, đầu và các chi tiết cố định được gộp thành một mesh có màu theo đỉnh; đuôi và bốn chân còn độc lập để giữ hoạt ảnh bước đi.
 
 ### Ánh sáng ban ngày và cấu hình đồ họa
 Trong Menu → Đồ họa 3D, lựa chọn có hiệu lực ngay và được lưu trên trình duyệt.
@@ -81,3 +81,6 @@ Trung bình là cấu hình mặc định. Thấp giới hạn tỉ lệ điểm
 | Cao | 858×538 | 118,9 | 250 |
 
 [Ảnh trước](docs/daylight/before.webp) · [Ảnh mức Trung bình](docs/daylight/medium.webp)
+
+### Hoạt ảnh quân thú
+Menu → Hoạt ảnh quân thú cho phép dùng tùy chọn giảm chuyển động của thiết bị hoặc tắt hoạt ảnh. Trong 3D, nước đi được ghi ngay; đồng hồ lượt kế và AI chờ chuyển động kết thúc. Hoàn tác và mở menu có thể ngắt hoạt ảnh. Âm chạm lúc bắt quân dùng nút Âm thanh hiện có.

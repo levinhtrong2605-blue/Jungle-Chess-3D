@@ -10,8 +10,14 @@ function transition(prev,next){
 }
 
 function motionPose(m,elapsed){
- const duration=m.jump?490:m.captured?350:260,t=Math.max(0,Math.min(1,elapsed/duration)),smooth=t*t*(3-2*t);
- return {progress:smooth,lift:Math.sin(Math.PI*t)*(m.jump?.58:.11),impact:Math.max(0,Math.min(1,(t-.72)/.28)),done:t===1};
+ const duration=m.jump?490:m.captured?350:m.swim?330:260;
+ const clamp=x=>Math.max(0,Math.min(1,x));
+ const turn=clamp(elapsed/65),t=clamp((elapsed-65)/(duration-65));
+ const progress=t*t*(3-2*t),arc=Math.sin(Math.PI*t);
+ const impact=clamp((elapsed-duration*.77)/(duration*.23));
+ const phase=turn<1?'turn':m.captured&&impact>0?'attack':m.jump?'jump':m.swim?'swim':'walk';
+ return {phase,turn:turn*turn*(3-2*turn),progress,lift:arc*(m.jump?.58:m.swim?.012:.055),impact,done:t===1};
+
 }
 
 function capturePose(elapsed){const t=Math.max(0,Math.min(1,elapsed/220));return {scale:1-t, lift:Math.sin(t*Math.PI)*.17,done:t===1};}

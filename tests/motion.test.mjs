@@ -9,7 +9,10 @@ function runTests(){
   let previous=-1;for(let ms=-20;ms<=650;ms+=5){const v=motionPose(item,ms);assert(v.progress>=previous&&v.progress>=0&&v.progress<=1,"monotone bounded position");assert(v.lift>=0&&v.lift<=.581,"height");assert(v.impact>=0&&v.impact<=1,"impact bounded");previous=v.progress;}
   assert(motionPose(item,0).progress===0,"start");assert(motionPose(item,1000).done&&motionPose(item,1000).progress===1,"finish");
  }
- assert(motionPose(m,245).lift>.57,"jump arc");assert(motionPose(step,130).lift<.12,"walk arc");
+ assert(motionPose(m,277.5).lift>.57,"jump arc");assert(motionPose(step,130).lift<.12,"walk arc");
+ assert(motionPose(step,50).progress===0&&motionPose(step,50).phase==='turn','turn before translation');
+ assert(motionPose({...step,swim:true},150).phase==='swim','swimming pose');
+ assert(motionPose(m,410).phase==='attack','jump to attack');
  for(let i=-10;i<=250;i+=5){const p=capturePose(i);assert(p.scale>=0&&p.scale<=1&&p.lift>=0&&p.lift<=.171,"capture envelope");}
  assert(capturePose(220).done&&capturePose(220).scale===0,"capture disappears");return n;
 }

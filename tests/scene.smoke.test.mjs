@@ -25,8 +25,9 @@ async function sceneSmoke(sceneSource,engineSource,motionSource){
  const T={Shape:class{moveTo(){}lineTo(){}closePath(){}},ExtrudeGeometry:Geo,Scene,Color:class{},Fog:class{},WebGLRenderer:Renderer,OrthographicCamera:Camera,Vector3:Vec,Vector2:Vec,Group:Obj,Object3D:Obj,Mesh,Sprite,InstancedMesh:Instanced,MeshBasicMaterial:Material,MeshStandardMaterial:Material,SpriteMaterial:Material,SphereGeometry:Geo,BoxGeometry:Geo,CylinderGeometry:Geo,ConeGeometry:Geo,RingGeometry:Geo,HemisphereLight:Light,DirectionalLight:Light,CanvasTexture:class{constructor(){textureCount++;}},Raycaster:Ray,MOUSE:{},TOUCH:{}};
  const host={hidden:false,clientWidth:700,clientHeight:900,append(){}},document={hidden:false,createElement:()=>new Canvas()},ResizeObserver=class{observe(){}};
  const body=sceneSource.replace(/^import .*;\s*$/gm,"").replace("export function createScene","function createScene")+"\nreturn createScene;";
- const create=new Function('buildBeast','boardHalfHeight','treeClearsBoard','maxTilt','maxYaw','T','OrbitControls','terrain','names','transition','motionPose','capturePose','document','devicePixelRatio','ResizeObserver','globalThis',body)(()=>({body:new Obj(),limbs:[]}),boardHalfHeight,treeClearsBoard,maxTilt,maxYaw,T,Controls,engine.terrain,engine.names,motion.transition,motion.motionPose,motion.capturePose,document,1,ResizeObserver,{matchMedia:()=>reduced});
- const scene=create(host,i=>chosen.push(i));
+ const create=new Function('buildBeast','boardHalfHeight','treeClearsBoard','maxTilt','maxYaw','T','OrbitControls','terrain','names','transition','motionPose','capturePose','document','devicePixelRatio','ResizeObserver','globalThis',body)(()=>({body:new Obj(),limbs:[],tail:new Obj()}),boardHalfHeight,treeClearsBoard,maxTilt,maxYaw,T,Controls,engine.terrain,engine.names,motion.transition,motion.motionPose,motion.capturePose,document,1,ResizeObserver,{matchMedia:()=>reduced});
+ let impacts=0,finishes=0;
+ const scene=create(host,i=>chosen.push(i),"medium",{impact:()=>impacts++,finished:()=>finishes++});
  const all=(o=root)=>[o,...o.children.flatMap(c=>all(c))],animals=()=>all().filter(o=>o.userData.body),piece=i=>animals().find(g=>g.userData.cell===i);
  let t=0;const frames=(n=1)=>{for(let i=0;i<n;i++){t+=50;renderer.loop(t);}},near=(a,b)=>Math.abs(a-b)<1e-8;
  let s=engine.initial();scene.sync(s,null,[]);frames();
@@ -54,6 +55,22 @@ async function sceneSmoke(sceneSource,engineSource,motionSource){
  const landing=all().find(o=>o.parent===root&&o.userData.cell===24);
  ray.hits=[{object:tiger.userData.hit},{object:landing}];
  down();up();check(chosen.at(-1)===24,'legal destination behind raised piece proxy');
+ scene.interrupt();scene.sync(s,null,[]);scene.sync(next,null,[]);frames(2);
+ const sounds=impacts,ends=finishes;
+ scene.interrupt();scene.sync(s,null,[]);frames(16);
+ check(!scene.isAnimating()&&impacts===sounds&&finishes===ends&&victim.visible,'interrupted jump never fires stale callbacks');
+ scene.sync(next,null,[]);frames(8);
+ check(victim.userData.phase==='hit'&&tiger.userData.phase==='attack'&&impacts===sounds+1,'one impact at contact');
+ frames(2);check(victim.userData.phase==='defeat','recoil then defeat');
+ frames(8);check(!scene.isAnimating()&&finishes===ends+1,'unlock once after capture');
+ const pool=Array(63).fill(0);pool[21]=1;pool[0]=-2;
+ const wet=engine.position(pool);scene.interrupt();scene.sync(wet,21,[]);frames();
+ const rat=piece(21);check(rat.userData.phase==='selected','selection pose');
+ scene.sync(engine.play(wet,21,22),null,[]);frames(3);check(rat.userData.phase==='swim','rat enters river');
+ scene.setAnimation('off');scene.sync(wet,null,[]);frames();check(!scene.isAnimating()&&near(rat.position.x,-3)&&rat.userData.body.position.y===.107,'disabled settles pose');
+ scene.setAnimation('auto');scene.sync(wet,null,[]);scene.sync({...wet,winner:1},null,[]);frames(3);
+ check(scene.isAnimating()&&rat.userData.phase==='victory'&&rat.userData.body.position.y>.12,'visible victory before result');
+ frames(12);check(!scene.isAnimating(),'victory ends');
  return checks;
 }
 console.log(await sceneSmoke(read('src/scene.mjs'),read('src/engine.mjs'),read('src/motion.mjs'))+' mocked scene lifecycle assertions passed');

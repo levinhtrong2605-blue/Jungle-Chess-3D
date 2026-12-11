@@ -19,17 +19,22 @@ async function smoke(html,app,engineSource,sessionSource){
   focus(){this.focused=true;}
   querySelector(){return this.children[0]??(this.children[0]=new Element('span'));}
  }
- async function harness(fail=false,late=false,useWorker=false){
+ async function harness(fail=false,late=false,useWorker=false,animated=false){
   const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);const elements=Object.fromEntries(ids.map(id=>[id,new Element()]));
   elements.mode.value='ai';elements.level.value='2';elements.view.disabled=true;
   const doc=new Element('document');doc.getElementById=id=>{if(!elements[id])throw Error('unknown ID '+id);return elements[id];};doc.createElement=tag=>new Element(tag);doc.documentElement=new Element('html');doc.documentElement.requestFullscreen=async()=>{doc.fullscreenElement=doc.documentElement;doc.emit('fullscreenchange');};doc.exitFullscreen=async()=>{doc.fullscreenElement=null;doc.emit('fullscreenchange');};
   const timers=[],calls={sync:0,top:0,reset:0,resize:0},dummy={sync(){calls.sync++;},topView(){calls.top++;},resetCamera(){calls.reset++;},resize(){calls.resize++;}};
-  let finish;const loader=()=>late?new Promise(resolve=>finish=resolve):fail?Promise.reject(Error('simulated offline')):Promise.resolve({createScene:()=>dummy});
+  let lastPly=null,locked=false,events;
+  if(animated)Object.assign(dummy,{
+   sync(s){if(lastPly!==null&&s.ply===lastPly+1)locked=true;lastPly=s.ply;},
+   interrupt(){locked=false;lastPly=null;},isAnimating:()=>locked
+  });
+  let finish;const loader=()=>late?new Promise(resolve=>finish=resolve):fail?Promise.reject(Error('simulated offline')):Promise.resolve({createScene:(host,pick,quality,callbacks)=>{events=callbacks;return dummy;}});
   const body=app.replace(/^import .*;\s*$/gm,"").replace('import.meta.url','"https://example.test/src/app.mjs"').replace("import('./scene.mjs')","loadScene()")+"\nreturn {state,pick,buttons,fixture(s){states=[s];moves=[];selected=null;reviewed=false;render();}};";
   const deps={...engine,...session},args=Object.keys(deps),storage=new Map();let time=0;const intervals=[],workers=[];class FakeWorker{constructor(){workers.push(this);}postMessage(data){this.data=data;}terminate(){this.terminated=true;}reply(move,token=this.data.token){this.onmessage({data:{token,move}});}}const h=new Function(...args,'document','getComputedStyle','setTimeout','loadScene','console','setInterval','clearTimeout','performance','localStorage','Worker','URL',body)(...args.map(k=>deps[k]),doc,()=>({fontFamily:"sans-serif"}),fn=>timers.push(fn),loader,{warn(){},error(){}},fn=>intervals.push(fn),()=>{}, {now:()=>time},{setItem:(k,v)=>storage.set(k,v),getItem:k=>storage.get(k)??null},useWorker?FakeWorker:undefined,class URL{});
   const flush=async()=>{for(let i=0;i<5;i++)await Promise.resolve();};await flush();
   const e=elements, b=i=>h.buttons[i].b, start=(mode='local',level='2')=>{e.mode.value=mode;e.mode.onchange();e.level.value=level;e.new.click();},move=(f,t)=>{b(f).click();b(t).click();},drain=()=>{while(timers.length)timers.shift()();};
-  return {e,b,h,start,move,drain,doc,calls,storage,workers,one:()=>timers.shift()?.(),tick(ms){time+=ms;intervals.forEach(fn=>fn());},finish:async()=>{finish({createScene:()=>dummy});await flush();}};
+  return {finishMove(){locked=false;events.finished();},e,b,h,start,move,drain,doc,calls,storage,workers,one:()=>timers.shift()?.(),tick(ms){time+=ms;intervals.forEach(fn=>fn());},finish:async()=>{finish({createScene:()=>dummy});await flush();}};
  }
  let x=await harness(true),{e,b,h,start,move,drain}=x;
  check(e.menu.open,'initial menu');check(e.resume.hidden,'no initial resume');check(e.menu.emit('cancel'),'initial menu cannot dismiss');check(!e.board2d.hidden&&e.scene.hidden&&e.view.disabled,'offline 2D fallback');check(h.buttons.length===63,'63 buttons');check(e.redRoster.children.length===8&&e.blueRoster.children.length===8,'both rosters');
@@ -50,6 +55,17 @@ async function smoke(html,app,engineSource,sessionSource){
  x.e.menuBtn.click();x.start('ai','3');x.move(42,35);x.one();w=x.workers.at(-1);w.reply({from:20,to:27});check(x.h.state().ply===2&&w.terminated,'worker result committed and terminated');x.drain();check(x.h.state().ply===2,'old watchdog ignored');
  x.e.menuBtn.click();x.start('ai');x.move(42,35);x.one();w=x.workers.at(-1);w.reply({from:99,to:100});check(x.h.state().ply===2,'illegal worker result replaced by legal fallback');x.drain();
  x.e.menuBtn.click();x.start('ai');x.move(42,35);x.one();w=x.workers.at(-1);w.onerror();check(x.h.state().ply===2,'worker error fallback');x.drain();
+ const anim=await harness(false,false,true,true);
+ anim.e.clockMode.value='180';anim.start('ai');anim.move(42,35);anim.tick(1600);anim.drain();
+ check(anim.workers.length===0&&anim.e.blueClock.textContent==='03:00','AI and next clock wait for presentation');
+ anim.finishMove();anim.one();check(anim.workers.length===1,'AI starts once on finish');
+ anim.e.menuBtn.click();anim.start('local');anim.move(42,35);anim.move(20,27);
+ check(anim.h.state().ply===1,'second local move blocked while presenting');
+ anim.e.save.click();anim.e.undo.click();check(anim.h.state().ply===0,'undo cancels animation');
+ anim.e.menuBtn.click();anim.e.load.click();anim.move(20,27);
+ check(anim.h.state().ply===2,'loaded board accepts next move without stale lock');
+ anim.e.menuBtn.click();anim.start('local');anim.move(42,35);
+ check(anim.h.state().ply===1,'new game during animation resets presentation');
  return checks;
 }
 console.log(await smoke(read('index.html'),read('src/app.mjs'),read('src/engine.mjs'),read('src/session.mjs'))+' UI/controller assertions passed');

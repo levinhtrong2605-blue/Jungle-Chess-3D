@@ -98,7 +98,7 @@ function sculpt(rank){
  // A hammered bronze collar clasp, with a dark leather gorget.
  ball(0x533e32,0,y+.026,z+.05,w*.89,.058,.115);
  fang(gold,0,y+.005,z-.067,.039,.078,.024,Math.PI);
- const tailY=y+.025;
+ const torso=finish(),tailY=y+.025;
  const tailPath=rank===1||rank===5||rank===2?
   [[0,tailY,.18],[.041,tailY+.022,.28],[.119,tailY+.07,.327],[.156,tailY+.14,.292],[.139,tailY+.17,.251]]:
   [[0,tailY,.17],[.024,tailY+.012,.239],[.065,tailY+(rank===4?.071:-.068),.315]];
@@ -108,20 +108,22 @@ function sculpt(rank){
  }
  if(rank===7)ball(0x563a29,...tailPath.at(-1),.042,.055,.044);
  // Worn bronze-and-hide bracers read from the board camera.
- const torso=finish(), leg=y*.77, paw=rank===1?.032:rank>=6?.076:.047;
+ const tailPivot=tailPath[0],tailGeometry=finish().translate(0,-tailPivot[1],-tailPivot[2]);
+ const leg=y*.77, paw=rank===1?.032:rank>=6?.076:.047;
  ball(fur,0,-leg*.39,0,paw*.88,leg*.7,paw);
  form(spike,0x563e30,0,-leg*.67,.002,paw*1.07,.055,paw*1.05);
  ball(gold,0,-leg*.65,-paw*.85,.018,.014,.011);
  ball(rank===8?0x626d6e:fur,0,-leg+.031,-.012,paw,.038,paw*1.22);
- return {torso,legGeometry:finish(),leg,w,l};
+ return {torso,tailGeometry,tailPivot,legGeometry:finish(),leg,w,l};
 }
 export function buildBeast(rank){
  if(!pieces.has(rank))pieces.set(rank,sculpt(rank));
  const model=pieces.get(rank),body=new T.Group(),limbs=[];
  const mesh=g=>{const m=new T.Mesh(g,hide);m.castShadow=true;m.receiveShadow=true;body.add(m);return m;};
  mesh(model.torso);
+ const tail=mesh(model.tailGeometry);tail.position.set(...model.tailPivot);
  for(const x of [-1,1])for(const z of [-1,1]){
   const leg=mesh(model.legGeometry);leg.position.set(x*model.w*.68,model.leg,z*model.l*.62+.036);limbs.push(leg);
  }
- return {body,limbs};
+ return {body,limbs,tail};
 }
