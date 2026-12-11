@@ -2,15 +2,43 @@ import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {terrain,names} from './engine.mjs';
 import {transition,motionPose,capturePose} from './motion.mjs';
+import {boardHalfHeight,treeClearsBoard,maxTilt,maxYaw} from './board-camera.mjs';
 export function createScene(host,pick,labelFont = '700 33px sans-serif'){
  const world=new T.Scene();world.background=new T.Color(0xb3c9a5);world.fog=new T.Fog(0xb3c9a5,19,38);
  const renderer=new T.WebGLRenderer({antialias:true,alpha:false});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;host.append(renderer.domElement);
- const camera=new T.PerspectiveCamera(43,1,.1,80);const control=new OrbitControls(camera,renderer.domElement);control.enableDamping=true;control.enablePan=false;control.minDistance=5;control.maxDistance=45;control.maxPolarAngle=Math.PI*.46;control.minPolarAngle=.025;control.mouseButtons={LEFT:null,MIDDLE:T.MOUSE.DOLLY,RIGHT:T.MOUSE.ROTATE};control.touches={ONE:T.TOUCH.ROTATE,TWO:T.TOUCH.DOLLY_PAN};
- const home=new T.Vector3(3.5,12,11).normalize(),upAxis=new T.Vector3(0,1,0);let lastFit=0;
- function fitDistance(dir,aspect=camera.aspect){const right=new T.Vector3().crossVectors(upAxis,dir).normalize(),up=new T.Vector3().crossVectors(dir,right).normalize(),tan=Math.tan(camera.fov*Math.PI/360);let d=0;for(const x of [-3.85,3.85])for(const y of [-.45,1.2])for(const z of [-4.85,4.85]){const p=new T.Vector3(x,y,z);d=Math.max(d,p.dot(dir)+Math.abs(p.dot(up))*1.10/tan,p.dot(dir)+Math.abs(p.dot(right))*1.10/(tan*Math.max(.15,aspect)));}return Math.max(7,d);}
- function preset(dir){control.target.set(0,.12,0);lastFit=fitDistance(dir);control.maxDistance=Math.max(45,lastFit*1.8);camera.position.copy(control.target).addScaledVector(dir,lastFit);control.update();}
- function resetCamera(){preset(home);}
- function topView(){preset(new T.Vector3(0,1,.035).normalize());}resetCamera();
+ const camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 80);
+ const control = new OrbitControls(camera, renderer.domElement);
+ control.enablePan = false;
+ control.minPolarAngle = 0;
+ control.maxPolarAngle = maxTilt;
+ control.minAzimuthAngle = -maxYaw;
+ control.maxAzimuthAngle = maxYaw;
+ control.minZoom = 0.82;
+ control.maxZoom = 1.25;
+ control.rotateSpeed = 0.65;
+ control.zoomSpeed = 0.75;
+ control.mouseButtons = {LEFT:T.MOUSE.ROTATE, MIDDLE:T.MOUSE.DOLLY, RIGHT:T.MOUSE.ROTATE};
+ control.touches = {ONE:T.TOUCH.ROTATE, TWO:T.TOUCH.DOLLY_PAN};
+ let aspect = 1;
+ function frameBoard() {
+  const half = boardHalfHeight(aspect, control.getAzimuthalAngle(), control.getPolarAngle());
+  camera.left = -half * aspect;
+  camera.right = half * aspect;
+  camera.top = half;
+  camera.bottom = -half;
+  camera.updateProjectionMatrix();
+ }
+ function preset(yaw, tilt) {
+  control.target.set(0, .08, 0);
+  camera.position.set(Math.sin(yaw)*Math.sin(tilt)*16, .08+Math.cos(tilt)*16, Math.cos(yaw)*Math.sin(tilt)*16);
+  camera.zoom = 1;
+  control.update();
+  frameBoard();
+ }
+ function resetCamera(){ preset(Math.PI/12, Math.PI/5); }
+ function topView(){ preset(0, 0); }
+ control.addEventListener('change', frameBoard);
+ resetCamera();
  world.add(new T.HemisphereLight(0xf5fae7,0x657651,1.65));const sun=new T.DirectionalLight(0xffe8c2,2.2);sun.position.set(-6,12,8);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-9,right:9,top:9,bottom:-9});world.add(sun);
  const materials=new Map();function mat(color){if(!materials.has(color))materials.set(color,new T.MeshStandardMaterial({color,roughness:.79}));return materials.get(color);}
  const sphere=new T.SphereGeometry(1,12,8),box=new T.BoxGeometry(1,1,1),cyl=new T.CylinderGeometry(1,1,1,20),cone=new T.ConeGeometry(1,1,10),ring=new T.RingGeometry(.78,1,32);
@@ -54,8 +82,8 @@ export function createScene(host,pick,labelFont = '700 33px sans-serif'){
  }
  for(let j=0;j<36;j++){
   const a=rand()*Math.PI*2,r=6.3+rand()*7,x=Math.cos(a)*r,z=Math.sin(a)*r;
-  if(Math.abs(x)<4.8&&Math.abs(z)<5.7)continue;
   const h=1.5+rand()*1.5,b=-.75;
+  if(!treeClearsBoard(x,z,h))continue;
   decor(cyl,0x92724d,x,b+h*.37,z,.14,h*.74,.14);
   const colors=[0x517a45,0x6b9654,0x82a960];
   for(let k=0;k<3;k++)decor(cone,colors[k],x,b+h*(.58+k*.19),z,.83-k*.16,h*.54,.83-k*.16,rand()*6.28);
@@ -151,8 +179,11 @@ export function createScene(host,pick,labelFont = '700 33px sans-serif'){
   g.userData.body=a;g.userData.limbs=limbs;g.userData.tail=tail;group.add(g);return g;
  }
  let previous=null,lastMove=null;
+ const destinations=new Set();
  const same=(a,b)=>a&&a.ply===b.ply&&a.board.every((p,i)=>p===b.board[i]);
  function sync(s,selected,targets){
+  destinations.clear();
+  for(const move of targets)destinations.add(move.to);
   const unchanged=same(previous,s),m=transition(previous,s),snap=(!unchanged&&!m)||!!reduced?.matches||host.hidden,active=new Set();
   if(m)lastMove=m;else if(!unchanged)lastMove=null;
   for(let i=0;i<63;i++){
@@ -191,6 +222,9 @@ export function createScene(host,pick,labelFont = '700 33px sans-serif'){
  const ray=new T.Raycaster(),pointer=new T.Vector2(),fingers=new Set();let start=null;
  renderer.domElement.setAttribute('aria-label','Bàn cờ 3D. Có thể chuyển 2D để dùng bàn phím.');
  renderer.domElement.addEventListener('pointerdown',e=>{fingers.add(e.pointerId);if(fingers.size===1&&e.button===0)start={id:e.pointerId,x:e.clientX,y:e.clientY};else start=null;});
+ renderer.domElement.addEventListener('pointermove',e=>{
+  if(start?.id===e.pointerId && Math.hypot(e.clientX-start.x,e.clientY-start.y)>7)start=null;
+ });
  renderer.domElement.addEventListener('pointercancel',e=>{fingers.delete(e.pointerId);start=null;});
  renderer.domElement.addEventListener('lostpointercapture',e=>{fingers.delete(e.pointerId);if(start?.id===e.pointerId)start=null;});
  renderer.domElement.addEventListener('pointerup',e=>{
@@ -201,9 +235,20 @@ export function createScene(host,pick,labelFont = '700 33px sans-serif'){
   // Ignore animated/captured pieces; their logical destination tile remains clickable.
   const stationary=Array.from(pieces.values()).filter(g=>g.visible&&!g.userData.motion&&!g.userData.fade);
   const hits=ray.intersectObjects([...tiles,...stationary.map(g=>g.userData.hit)],false);
+  // A raised hitbox can overlap a highlighted square behind it in an angled view.
+  const frontCell=hits[0]?.object.parent?.userData.cell;
+  if(destinations.has(frontCell)){pick(frontCell);return;}
+  const destination=hits.find(hit=>destinations.has(hit.object.userData.cell));
+  if(destination){pick(destination.object.userData.cell);return;}
   for(const hit of hits){const cell=hit.object.userData.cell??hit.object.parent?.userData.cell;if(Number.isInteger(cell)&&cell>=0&&cell<63){pick(cell);break;}}
  });
- function resize(){const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;const aspect=w/h,oldAspect=camera.aspect,dir=camera.position.clone().sub(control.target).normalize(),distance=camera.position.distanceTo(control.target);renderer.setSize(w,h,false);camera.aspect=aspect;camera.updateProjectionMatrix();if(Math.abs(aspect-oldAspect)>.001){const previous=fitDistance(dir,oldAspect),next=fitDistance(dir,aspect);control.maxDistance=Math.max(45,next*1.8);camera.position.copy(control.target).addScaledVector(dir,Math.max(control.minDistance,Math.min(control.maxDistance,distance/previous*next)));lastFit=next;control.update();}}
+ function resize(){
+  const w=host.clientWidth,h=host.clientHeight;
+  if(!w||!h)return;
+  renderer.setSize(w,h,false);
+  aspect=w/h;
+  frameBoard();
+ }
  new ResizeObserver(resize).observe(host);resize();
  let lastTime=null,worldTime=0;
  renderer.setAnimationLoop(time=>{

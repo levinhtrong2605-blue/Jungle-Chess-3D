@@ -1,7 +1,7 @@
-// Headless controller and camera-math smoke test, not a real browser/WebGL test.
+// Headless controller smoke test, not a real browser/WebGL test.
 import {readFileSync} from 'node:fs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
-async function smoke(html,app,engineSource,sceneSource,sessionSource){
+async function smoke(html,app,engineSource,sessionSource){
  let checks=0;
  const check=(v,label)=>{if(!v)throw Error(label);checks++;};
  const engine=new Function(engineSource.replace(/export\s*\{([^}]+)\};/,"return {$1};"))();
@@ -50,14 +50,6 @@ async function smoke(html,app,engineSource,sceneSource,sessionSource){
  x.e.menuBtn.click();x.start('ai','3');x.move(42,35);x.one();w=x.workers.at(-1);w.reply({from:20,to:27});check(x.h.state().ply===2&&w.terminated,'worker result committed and terminated');x.drain();check(x.h.state().ply===2,'old watchdog ignored');
  x.e.menuBtn.click();x.start('ai');x.move(42,35);x.one();w=x.workers.at(-1);w.reply({from:99,to:100});check(x.h.state().ply===2,'illegal worker result replaced by legal fallback');x.drain();
  x.e.menuBtn.click();x.start('ai');x.move(42,35);x.one();w=x.workers.at(-1);w.onerror();check(x.h.state().ply===2,'worker error fallback');x.drain();
- // Check exact camera-fit function against board bounds in several orientations/aspects.
- class Vec{constructor(x=0,y=0,z=0){Object.assign(this,{x,y,z});}dot(v){return this.x*v.x+this.y*v.y+this.z*v.z;}normalize(){const d=Math.hypot(this.x,this.y,this.z);this.x/=d;this.y/=d;this.z/=d;return this;}crossVectors(a,b){this.x=a.y*b.z-a.z*b.y;this.y=a.z*b.x-a.x*b.z;this.z=a.x*b.y-a.y*b.x;return this;}}
- const fitSrc=sceneSource.match(/function fitDistance\(dir,aspect=camera\.aspect\)\{[^\n]+/)[0];
- const upAxis=new Vec(0,1,0),camera={fov:43,aspect:1},fit=new Function('T','camera','upAxis',fitSrc+'\nreturn fitDistance;')({Vector3:Vec},camera,upAxis);
- for(const aspect of [.5,.75,1,1.6,2.4])for(const dir of [new Vec(3.5,12,11).normalize(),new Vec(0,1,.035).normalize(),new Vec(11,8,4).normalize()]){
-  const d=fit(dir,aspect),right=new Vec().crossVectors(upAxis,dir).normalize(),up=new Vec().crossVectors(dir,right).normalize(),tan=Math.tan(43*Math.PI/360);
-  for(const x of [-3.85,3.85])for(const y of [-.45,1.2])for(const z of [-4.85,4.85]){const p=new Vec(x,y,z),depth=d-p.dot(dir);check(depth>0&&Math.abs(p.dot(right))/(depth*tan*aspect)<=1&&Math.abs(p.dot(up))/(depth*tan)<=1,'camera fit '+aspect);}
- }
  return checks;
 }
-console.log(await smoke(read('index.html'),read('src/app.mjs'),read('src/engine.mjs'),read('src/scene.mjs'),read('src/session.mjs'))+' UI/controller and camera assertions passed');
+console.log(await smoke(read('index.html'),read('src/app.mjs'),read('src/engine.mjs'),read('src/session.mjs'))+' UI/controller assertions passed');

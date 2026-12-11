@@ -1,3 +1,4 @@
+import {boardHalfHeight,treeClearsBoard,maxTilt,maxYaw} from '../src/board-camera.mjs';
 import {readFileSync} from 'node:fs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 async function sceneSmoke(sceneSource,engineSource,motionSource){
@@ -20,11 +21,11 @@ async function sceneSmoke(sceneSource,engineSource,motionSource){
  class Canvas{constructor(){this.listeners={};}setAttribute(){}addEventListener(name,f){(this.listeners[name]??=[]).push(f);}emit(name,e){for(const f of this.listeners[name]||[])f(e);}getBoundingClientRect(){return {left:0,top:0,width:700,height:900};}getContext(){return {fillRect(){},strokeRect(){},fillText(){}};}}
  class Renderer{constructor(){this.domElement=new Canvas();this.shadowMap={};renderer=this;this.draws=0;}setPixelRatio(){}setSize(){}setAnimationLoop(fn){this.loop=fn;}render(){this.draws++;}}
  class Ray{constructor(){ray=this;this.hits=[];}setFromCamera(){}intersectObjects(objects){this.objects=objects;return this.hits.filter(h=>objects.includes(h.object));}}
- class Controls{constructor(){this.target=new Vec();this.mouseButtons={};this.touches={};}update(){}}
- const T={Scene,Color:class{},Fog:class{},WebGLRenderer:Renderer,PerspectiveCamera:Camera,Vector3:Vec,Vector2:Vec,Group:Obj,Object3D:Obj,Mesh,Sprite,InstancedMesh:Instanced,MeshBasicMaterial:Material,MeshStandardMaterial:Material,SpriteMaterial:Material,SphereGeometry:Geo,BoxGeometry:Geo,CylinderGeometry:Geo,ConeGeometry:Geo,RingGeometry:Geo,HemisphereLight:Light,DirectionalLight:Light,CanvasTexture:class{constructor(){textureCount++;}},Raycaster:Ray,MOUSE:{},TOUCH:{}};
+ class Controls{constructor(){this.target=new Vec();this.mouseButtons={};this.touches={};}update(){}addEventListener(){}getAzimuthalAngle(){return 0;}getPolarAngle(){return 0;}}
+ const T={Scene,Color:class{},Fog:class{},WebGLRenderer:Renderer,OrthographicCamera:Camera,Vector3:Vec,Vector2:Vec,Group:Obj,Object3D:Obj,Mesh,Sprite,InstancedMesh:Instanced,MeshBasicMaterial:Material,MeshStandardMaterial:Material,SpriteMaterial:Material,SphereGeometry:Geo,BoxGeometry:Geo,CylinderGeometry:Geo,ConeGeometry:Geo,RingGeometry:Geo,HemisphereLight:Light,DirectionalLight:Light,CanvasTexture:class{constructor(){textureCount++;}},Raycaster:Ray,MOUSE:{},TOUCH:{}};
  const host={hidden:false,clientWidth:700,clientHeight:900,append(){}},document={hidden:false,createElement:()=>new Canvas()},ResizeObserver=class{observe(){}};
  const body=sceneSource.replace(/^import .*;\s*$/gm,"").replace("export function createScene","function createScene")+"\nreturn createScene;";
- const create=new Function('T','OrbitControls','terrain','names','transition','motionPose','capturePose','document','devicePixelRatio','ResizeObserver','globalThis',body)(T,Controls,engine.terrain,engine.names,motion.transition,motion.motionPose,motion.capturePose,document,1,ResizeObserver,{matchMedia:()=>reduced});
+ const create=new Function('boardHalfHeight','treeClearsBoard','maxTilt','maxYaw','T','OrbitControls','terrain','names','transition','motionPose','capturePose','document','devicePixelRatio','ResizeObserver','globalThis',body)(boardHalfHeight,treeClearsBoard,maxTilt,maxYaw,T,Controls,engine.terrain,engine.names,motion.transition,motion.motionPose,motion.capturePose,document,1,ResizeObserver,{matchMedia:()=>reduced});
  const scene=create(host,i=>chosen.push(i));
  const all=(o=root)=>[o,...o.children.flatMap(c=>all(c))],animals=()=>all().filter(o=>o.userData.body),piece=i=>animals().find(g=>g.userData.cell===i);
  let t=0;const frames=(n=1)=>{for(let i=0;i<n;i++){t+=50;renderer.loop(t);}},near=(a,b)=>Math.abs(a-b)<1e-8;
@@ -48,6 +49,11 @@ async function sceneSmoke(sceneSource,engineSource,motionSource){
  const down=(id=1,button=0)=>c.emit('pointerdown',{pointerId:id,button,clientX:100,clientY:100}),up=(id=1,x=100)=>c.emit('pointerup',{pointerId:id,clientX:x,clientY:100});
  down();up();check(chosen.at(-1)===12,'tile click');const count=chosen.length;down();up(1,130);check(chosen.length===count,'drag not click');down(1,2);up();check(chosen.length===count,'right mouse not click');down(1);down(2);up(2);up(1);check(chosen.length===count,'pinch not click');down();c.emit('pointercancel',{pointerId:1});up();check(chosen.length===count,'cancel not click');
  ray.hits=[{object:tiger.userData.hit}];down();up();check(chosen.at(-1)===24,'stationary animal proxy click');scene.sync(s,null,[]);scene.sync(next,null,[]);const before=chosen.length;down();up();check(chosen.length===before,'moving proxy excluded');
+ // A piece in front must not swallow a click on a legal landing square.
+ scene.sync(s,21,engine.legalMoves(s,21));
+ const landing=all().find(o=>o.parent===root&&o.userData.cell===24);
+ ray.hits=[{object:tiger.userData.hit},{object:landing}];
+ down();up();check(chosen.at(-1)===24,'legal destination behind raised piece proxy');
  return checks;
 }
 console.log(await sceneSmoke(read('src/scene.mjs'),read('src/engine.mjs'),read('src/motion.mjs'))+' mocked scene lifecycle assertions passed');

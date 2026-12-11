@@ -57,7 +57,24 @@ def smoke(browser, url, webgl):
         assert len({label["text"] for label in labels}) == 8, labels
         assert all("Noto Sans Game" in label["font"] and label["loaded"] and label["fits"]
                    for label in labels), labels
+        page.evaluate("""async () => {
+          window.cameraProbe = await (await import('./tests/camera_probe.mjs')).attach();
+        }""")
+        for width, height in [(1366, 768), (1920, 1080), (2560, 1440), (390, 844), (844, 390)]:
+            page.set_viewport_size({"width": width, "height": height})
+            page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+            metrics = page.evaluate("cameraProbe.measure()")
+            assert metrics["ortho"] and metrics["visible"] == 63 and metrics["obscured"] == 0, metrics
+            assert max(map(abs, metrics["center"])) < 1e-5, metrics
+        page.set_viewport_size({"width": 1366, "height": 768})
+        page.locator("#scene").scroll_into_view_if_needed()
+        for cell, y in [(42, 0.5), (35, 0.08)]:
+            point = page.evaluate("([i,y]) => cameraProbe.target(i,y)", [cell, y])
+            page.mouse.click(point["x"], point["y"])
+        expect(page.locator("#historyCount")).to_have_text("1")
+        page.locator("#undo").click()
         page.locator("#topView").click()
+        assert page.evaluate("cameraProbe.measure().direction[1]") < -0.999999
         page.locator("#camera").click()
         page.locator("#view").click()
     board = page.locator("#board2d button")
