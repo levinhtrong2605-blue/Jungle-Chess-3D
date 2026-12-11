@@ -28,12 +28,40 @@ function play(s,from,to){if(!Number.isInteger(from)||!Number.isInteger(to)||from
 
 function square(i){return "ABCDEFG"[i%7]+(9-Math.floor(i/7));}
 
-function evaluate(s,side){if(s.winner!==null)return s.winner===0?0:s.winner===side?100000:-100000;const values=[0,115,145,195,245,320,470,540,510];let v=0;for(let i=0;i<63;i++){const p=s.board[i];if(!p)continue;const sign=Math.sign(p),den=DEN[-sign],distance=Math.abs(Math.floor(i/7)-Math.floor(den/7))+Math.abs(i%7-den%7);v+=(sign===side?1:-1)*(values[Math.abs(p)]+(12-distance)*12-(rankAt(p,i)===0?180:0));}return v;}
+const strength=[0,135,145,195,245,320,470,540,510];
+const distance=(a,b)=>Math.abs(a%7-b%7)+Math.abs(Math.floor(a/7)-Math.floor(b/7));
+function evaluate(s,side){
+ let score=0;
+ for(let i=0;i<63;i++){
+  const p=s.board[i];if(!p)continue;
+  const sign=Math.sign(p),rank=Math.abs(p),d=distance(i,DEN[-sign]);
+  let value=strength[rank]+(12-d)*11;
+  // A runner two moves from the den can be worth more than material.
+  value+=d===1?395:d===2?130:d===3?46:0;
+  if(rankAt(p,i)===0)value-=strength[rank]*.52;
+  if(distance(i,DEN[sign])<=2)value+=25;
+  if(rank===1){
+   const elephant=s.board.indexOf(-sign*8);
+   if(elephant>=0)value+=45+Math.max(0,6-distance(i,elephant))*9;
+  }
+  if(rank===6||rank===7){
+   // Reward usable crossings only when a rat does not block the channel.
+   for(const [dr,dc] of DIRECTIONS){
+    let r=Math.floor(i/7)+dr,c=i%7+dc;
+    if(!inside(r,c)||!water(r*7+c))continue;
+    while(inside(r,c)&&water(r*7+c)&&!s.board[r*7+c]){r+=dr;c+=dc;}
+    if(inside(r,c)&&!water(r*7+c)&&Math.sign(s.board[r*7+c])!==sign)value+=12;
+   }
+  }
+  score+=sign*value;
+ }
+ return score*side;
+}
 
 // Iterative-deepening negamax: only a fully searched root depth may replace the best move.
 // Terminal scores prefer faster wins and slower losses. The node budget is a hard cap.
 function analyzeMove(s,level=2,options={}){
-  const limits=level===1?[1,3000]:level===3?[4,9000]:[2,3000];
+  const limits=level===1?[1,3000]:level===4?[5,24000]:level===3?[4,9000]:[2,3000];
   const maxDepth=options.maxDepth??limits[0], nodeBudget=options.nodeBudget??limits[1];
   if(!Number.isInteger(maxDepth)||maxDepth<1||maxDepth>8||
      !Number.isInteger(nodeBudget)||nodeBudget<1||nodeBudget>100000)
@@ -41,19 +69,29 @@ function analyzeMove(s,level=2,options={}){
   const result={move:null,score:null,completedDepth:0,nodes:0,budgetExhausted:false};
   const moves=legalMoves(s);
   if(!moves.length)return result;
+  const deadline=Number.isFinite(options.timeMs)?Date.now()+Math.max(1,options.timeMs):Infinity;
   const MATE=100000, ABORT={};
   const priority=(p,m)=>(m.to===DEN[-p.turn]?10000:0)+Math.abs(m.captured)*100
-    +(rankAt(p.board[m.from],m.from)===0?20:0);
+    +(rankAt(p.board[m.from],m.from)===0?20:0) + (m.jump?4:0) - distance(m.to,DEN[-p.turn])*2;
   const ordered=(p,ms,pv=null)=>ms.slice().sort((a,b)=>
     Number(b.from===pv?.from&&b.to===pv?.to)-Number(a.from===pv?.from&&a.to===pv?.to)
     ||priority(p,b)-priority(p,a)||a.from-b.from||a.to-b.to);
   // Deterministic legal fallback if even depth one cannot complete.
   result.move=ordered(s,moves)[0];
   function search(p,depth,alpha,beta,ply){
-    if(result.nodes>=nodeBudget)throw ABORT;
+    if(result.nodes>=nodeBudget||((result.nodes&63)===0&&Date.now()>=deadline))throw ABORT;
     result.nodes++;
     if(p.winner!==null)return p.winner===0?0:p.winner===p.turn?MATE-ply:-MATE+ply;
-    if(depth===0)return evaluate(p,p.turn);
+    if(depth<=0){
+      const stand=evaluate(p,p.turn);
+      if(level<3||depth<0||stand>=beta)return stand;
+      let best=stand;
+      for(const m of ordered(p,legalMoves(p).filter(m=>m.captured||m.to===DEN[-p.turn]))){
+        best=Math.max(best,-search(advance(p,m),-1,-beta,-Math.max(alpha,best),ply+1));
+        if(best>=beta)break;
+      }
+      return best;
+    }
     let best=-Infinity;
     for(const m of ordered(p,legalMoves(p))){
       const value=-search(advance(p,m),depth-1,-beta,-alpha,ply+1);

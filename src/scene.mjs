@@ -300,7 +300,8 @@ export function createScene(host,pick,initialQuality="medium",events={}){
     }
     moving ||= !!u.fade;
    }else if(u.motion){
-    const m=u.motion;m.elapsed+=dt;const pose=motionPose(m,m.elapsed);u.phase=pose.phase;
+    const m=u.motion;m.elapsed+=dt;
+    if(!m.voiced&&m.elapsed>=65){m.voiced=true;events.cue?.(m.jump?"jump":m.swim?"swim":"step");}const pose=motionPose(m,m.elapsed);u.phase=pose.phase;
     body.rotation.y=m.startYaw+m.delta*pose.turn;
     g.position.copy(m.origin).lerp(m.destination,pose.progress);g.position.y+=pose.lift;
     const stride=Math.sin(pose.progress*Math.PI*4);
@@ -310,7 +311,7 @@ export function createScene(host,pick,initialQuality="medium",events={}){
     if(m.captured)body.rotation.x+=.40*Math.sin(Math.PI*pose.impact);
     if(m.captured && pose.impact>0 && !m.struck){m.struck=true;burst(m.destination);events.impact?.();}
     if(pose.done){
-     if(m.jump&&!m.captured)burst(m.destination);
+     if(m.jump){events.cue?.("land");if(!m.captured)burst(m.destination);}
      g.position.copy(m.destination);u.motion=null;for(const leg of u.limbs)leg.rotation.x=0;
     }
     moving ||= !!u.motion;
@@ -340,7 +341,21 @@ export function createScene(host,pick,initialQuality="medium",events={}){
  const ray=new T.Raycaster(),pointer=new T.Vector2(),fingers=new Set();let start=null;
  renderer.domElement.setAttribute('aria-label','Bàn cờ 3D. Có thể chuyển 2D để dùng bàn phím.');
  renderer.domElement.addEventListener('pointerdown',e=>{fingers.add(e.pointerId);if(fingers.size===1&&e.button===0)start={id:e.pointerId,x:e.clientX,y:e.clientY};else start=null;});
+ function hitsAt(e){
+  const r=renderer.domElement.getBoundingClientRect();if(!r.width||!r.height)return [];
+  pointer.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(pointer,camera);
+  // Ignore animated/captured pieces; their logical destination tile remains clickable.
+  const stationary=Array.from(pieces.values()).filter(g=>g.visible&&!g.userData.motion&&!g.userData.fade);
+  return ray.intersectObjects([...tiles,...stationary.map(g=>g.userData.hit)],false);
+ }
+ let lastHover=-Infinity;
  renderer.domElement.addEventListener('pointermove',e=>{
+  if(e.pointerType==='mouse'&&!e.buttons&&e.timeStamp-lastHover>90){
+   lastHover=e.timeStamp;
+   const hit=hitsAt(e)[0],cell=hit?.object.userData.cell??hit?.object.parent?.userData.cell;
+   const piece=previous?.board[cell];
+   renderer.domElement.title=piece?names[Math.abs(piece)]+' · Đội '+(piece>0?'Đỏ':'Xanh')+' · Sức mạnh '+Math.abs(piece):'';
+  }
   if(start?.id===e.pointerId && Math.hypot(e.clientX-start.x,e.clientY-start.y)>7)start=null;
  });
  renderer.domElement.addEventListener('pointercancel',e=>{fingers.delete(e.pointerId);start=null;});
@@ -348,11 +363,7 @@ export function createScene(host,pick,initialQuality="medium",events={}){
  renderer.domElement.addEventListener('pointerup',e=>{
   fingers.delete(e.pointerId);
   if(!start||start.id!==e.pointerId||fingers.size||Math.hypot(e.clientX-start.x,e.clientY-start.y)>7){start=null;return;}
-  start=null;const r=renderer.domElement.getBoundingClientRect();if(!r.width||!r.height)return;
-  pointer.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(pointer,camera);
-  // Ignore animated/captured pieces; their logical destination tile remains clickable.
-  const stationary=Array.from(pieces.values()).filter(g=>g.visible&&!g.userData.motion&&!g.userData.fade);
-  const hits=ray.intersectObjects([...tiles,...stationary.map(g=>g.userData.hit)],false);
+  start=null;const hits=hitsAt(e);
   // A raised hitbox can overlap a highlighted square behind it in an angled view.
   const frontCell=hits[0]?.object.parent?.userData.cell;
   if(destinations.has(frontCell)){pick(frontCell);return;}

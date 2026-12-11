@@ -1,6 +1,6 @@
 # Jungle Chess 3D
 
-Dự án cờ thú 3D độc lập của Lê Vĩnh Trọng. Alpha 0.1 — bản nightly thử nghiệm sau 5 cột mốc; main giữ nguyên bản gốc.
+Dự án cờ thú 3D độc lập của Lê Vĩnh Trọng. Bản thử nghiệm phát hành trên nhánh `upgrade/nightly`. Kết quả hiện tại nằm trong [báo cáo QA](docs/release/QA.md).
 
 ## Chạy trên máy
 Cần Python 3 hoặc một máy chủ HTTP tĩnh. Không cần npm hay API key.
@@ -18,7 +18,7 @@ Nếu đã clone repo trước đó, trong thư mục repo chạy `git fetch ori
 Có thể tải ZIP tại https://github.com/levinhtrong2605-blue/Jungle-Chess-3D/archive/refs/heads/upgrade/nightly.zip, giải nén rồi chạy server từ thư mục chứa `index.html`. Trên Windows nếu `python` không nhận, thử `py -m http.server 8000`.
 
 ## Điều khiển
-Menu mở khi vào game. Chọn đối thủ và mức khó, rồi bấm **Bắt đầu ván mới**. Menu giữa trận cho phép tiếp tục ván hiện tại mà không đổi chế độ. Chọn thú, chọn ô được đánh dấu; hai HUD hiển thị số quân, quân đã mất và lượt đi. Camera 3D dùng phép chiếu trực giao. Kéo chuột trái hoặc phải để xoay, cuộn để thu phóng. Trên màn hình cảm ứng, chạm để chọn, kéo một ngón để xoay và chụm hai ngón để thu phóng. Góc mặc định vừa đủ 63 ô. Khi phóng gần, dùng Đặt lại góc để trở về toàn cảnh. Nút Nhìn từ trên / Đặt lại góc điều chỉnh camera, Chuyển 2D hỗ trợ chơi khi WebGL hoặc CDN không khả dụng. Trong 2D dùng mũi tên để di chuyển focus và Enter/Space để chọn. Nút Toàn màn hình dùng Fullscreen API nếu trình duyệt hỗ trợ. Phím tắt khi không focus nút/ô nhập: U hoàn tác, V nhìn từ trên, C đặt lại camera, F toàn màn hình, Esc menu (trừ khi trình duyệt đang xử lý Esc). Ở chế độ AI, menu tạm dừng lượt AI đang chờ và tiếp tục khi đóng.
+Menu mở khi vào game. Chọn đối thủ và mức khó, rồi bấm **Chơi ngay**. Menu giữa trận cho phép tiếp tục ván hiện tại mà không đổi chế độ. Chọn thú, chọn ô được đánh dấu; hai HUD hiển thị số quân, quân đã mất và lượt đi. Camera 3D dùng phép chiếu trực giao. Kéo chuột trái hoặc phải để xoay, cuộn để thu phóng. Trên màn hình cảm ứng, chạm để chọn, kéo một ngón để xoay và chụm hai ngón để thu phóng. Góc mặc định vừa đủ 63 ô. Khi phóng gần, dùng Đặt lại góc để trở về toàn cảnh. Nút Nhìn từ trên / Đặt lại góc điều chỉnh camera, Chuyển 2D hỗ trợ chơi khi WebGL hoặc CDN không khả dụng. Trong 2D dùng mũi tên để di chuyển focus và Enter/Space để chọn. Nút Toàn màn hình dùng Fullscreen API nếu trình duyệt hỗ trợ. Phím tắt khi không focus nút/ô nhập: U hoàn tác, V nhìn từ trên, C đặt lại camera, F toàn màn hình, Esc menu (trừ khi trình duyệt đang xử lý Esc). Ở chế độ AI, menu tạm dừng lượt AI đang chờ và tiếp tục khi đóng.
 
 ## Đồng hồ, lưu ván và âm thanh
 - Menu chọn không giới hạn hoặc 3/5/10/15 phút cho mỗi đội. Chỉ đội đang đi bị trừ thời gian; hết giờ thì thua. Menu và hộp xác nhận đầu hàng tạm dừng đồng hồ, thời gian chờ AI được tính cho đội xanh. Hoàn tác trả về thời gian tại nước đi trước (AI: hoàn tác theo cặp nếu có).
@@ -27,7 +27,7 @@ Menu mở khi vào game. Chọn đối thủ và mức khó, rồi bấm **Bắt
 - AI chạy trong module Web Worker khi được hỗ trợ; hủy worker khi mở menu, hoàn tác, đổi ván hoặc hết giờ. Watchdog 8 giây và fallback AI dễ nếu worker không hoạt động. Fallback có thể chặn UI ngắn; chưa đo trên máy thật.
 
 ## Kiểm thử
-Với Node.js 22: `node tests/run-all.mjs` chạy toàn bộ 6 bộ regression. Kiểm thử UI và cảnh là mô phỏng, không phải WebGL thật.
+Với Node.js 22: `node tests/run-all.mjs` chạy toàn bộ các bộ regression. Kiểm thử UI và cảnh là mô phỏng, không phải WebGL thật.
 
 Kiểm thử Chromium tùy chọn (cài công cụ miễn phí):
 ```sh
@@ -36,7 +36,7 @@ python -m playwright install chromium
 python tests/browser_smoke.py
 python tests/browser_smoke.py --webgl
 ```
-Lệnh cuối cần mạng tải Three.js từ CDN và WebGL khả dụng. Workflow [GitHub Actions](https://github.com/levinhtrong2605-blue/Jungle-Chess-3D/actions) chạy các bộ kiểm tra khi push nightly; xem kết quả cụ thể trước khi hợp nhất. Không có kết quả browser được xác nhận trong phiên QA cuối tại thời điểm ghi tài liệu.
+Lệnh cuối cần mạng tải Three.js từ CDN và WebGL khả dụng. Workflow [GitHub Actions](https://github.com/levinhtrong2605-blue/Jungle-Chess-3D/actions) chạy các bộ kiểm tra khi push nightly; xem kết quả cụ thể trước khi hợp nhất. Ảnh chụp và kết quả Chromium nằm trong thư mục docs/release.
 
 ## Triển khai miễn phí
 GitHub Pages: Settings > Pages > Deploy from a branch > chọn `upgrade/nightly` > `/(root)` > Save nếu muốn công khai bản thử nghiệm. Chọn `main` chỉ phục vụ Alpha gốc. Không bật Pages tự động trong đợt này. Sau khi GitHub báo triển khai thành công, dùng URL mà Settings > Pages cung cấp. Không cần API key/backend; ván lưu nằm trên trình duyệt.
@@ -53,8 +53,11 @@ Bàn 7 × 9, 8 quân mỗi đội. Chuột bơi; Hổ/Sư tử nhảy sông khi 
 - src/motion.mjs: phát hiện chuyển trạng thái và nội suy chuyển động độc lập với WebGL.
 - tests/engine.test.mjs: kiểm thử logic và mô phỏng.
 
-## Giới hạn Alpha
-Đã có hoạt ảnh đi/nhảy/ăn quân (quân bị bắt thu nhỏ), mô hình thú procedural có nhãn tên/cấp và cảnh rừng sáng; không dùng mô hình tải ngoài. Chưa có multiplayer online, mô hình động vật chuyên nghiệp, hiệu ứng chiến thắng nâng cao hoặc đồng bộ ván giữa thiết bị. AI tìm kiếm lặp sâu dần (độ sâu tối đa 1/2/4 nửa lượt, giới hạn 3000/3000/9000 nút), giữ kết quả độ sâu hoàn thành cuối cùng; chưa được đánh giá sức chơi; dùng worker với fallback mức dễ. Đã kiểm thử mô phỏng bộ điều khiển UI, toán học camera, đường chuyển động và vòng đời cảnh 3D bằng mock; chưa kiểm tra trực quan trên trình duyệt thực tế, chưa đo FPS. Hỗ trợ prefers-reduced-motion để bỏ hoạt ảnh di chuyển. Vòng vàng đánh dấu ô đi/chọn, vòng đỏ đánh dấu ô có thể ăn quân, vòng nhạt đánh dấu nước gần nhất. Không sử dụng tài nguyên ZingPlay.
+## AI và cài đặt âm thanh
+
+Dễ nhìn trước một nửa lượt. Trung bình tìm tối đa hai nửa lượt. Khó và Chuyên gia tìm tối đa bốn và năm nửa lượt, có thêm một lớp xét nước bắt quân hoặc chiếm hang ở biên tìm kiếm. Ngân sách lần lượt là 3.000, 3.000, 9.000 và 24.000 nút. Worker giới hạn thời gian mềm ở 750 ms hoặc 1.400 ms cho Chuyên gia. Chạy `node qa/duel.mjs` từ gốc repository (cần lịch sử Git chứa commit 0fcf631) để so sánh với bản trước.
+
+Trong Menu → Cài đặt, bật âm thanh, chỉnh tổng/nhạc/hiệu ứng hoặc chọn rung nhẹ. Nút Âm thanh trong trận tắt nhanh. Ba mức âm lượng được lưu trên trình duyệt. Khi tab chạy nền, âm thanh dừng. [Nguồn tài nguyên](CREDITS.md).
 
 ## Hiệu năng và phục hồi
 Lịch sử hiển thị 100 nước mới nhất để hạn chế tạo DOM quá lớn, nhưng bản lưu và hoàn tác vẫn giữ đầy đủ lịch sử. Khi WebGL mất context, tự chuyển sang 2D; khi context phục hồi, người chơi có thể chọn lại 3D. Cảnh 3D giới hạn pixel ratio 1.5, dùng chung tài nguyên hình học/vật liệu và không render khi ẩn. Chưa đo FPS thực tế.

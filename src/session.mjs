@@ -12,7 +12,7 @@ function serializeSession({mode,level,seconds,moves,clocks,remaining,outcome}){
 function restoreSession(raw){
  if(typeof raw!=='string'||raw.length>500000)throw Error('Invalid save size');
  const d=JSON.parse(raw);
- if(!d||d.version!==1||!['ai','local'].includes(d.mode)||![1,2,3].includes(d.level)||!validClock(d.seconds)||!Array.isArray(d.moves)||d.moves.length>MAX_PLIES||!Array.isArray(d.clocks)||d.clocks.length!==d.moves.length+1)throw Error('Invalid save format');
+ if(!d||d.version!==1||!['ai','local'].includes(d.mode)||![1,2,3,4].includes(d.level)||!validClock(d.seconds)||!Array.isArray(d.moves)||d.moves.length>MAX_PLIES||!Array.isArray(d.clocks)||d.clocks.length!==d.moves.length+1)throw Error('Invalid save format');
  const cap=d.seconds*1000, validPair=p=>Array.isArray(p)&&p.length===2&&p.every(v=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=cap);
  if(!d.clocks.every(validPair)||!validPair(d.remaining)||d.clocks[0].some(v=>v!==cap))throw Error('Invalid saved clock');
  const states=[initial()],moves=[];

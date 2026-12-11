@@ -40,12 +40,31 @@ def smoke(browser, url, webgl):
             return original.call(this, text, x, y, ...args);
           };
         })()""")
+    page.add_init_script("""(() => {
+      const stats = window.audioStats = {contexts:0, sources:0};
+      const track = node => {
+        const start = node.start.bind(node);
+        node.start = (...args) => { stats.sources++; return start(...args); };
+        node.addEventListener('ended', () => stats.sources--);
+        return node;
+      };
+      window.AudioContext = class extends AudioContext {
+        constructor(...args) { super(...args); stats.contexts++; }
+        createBufferSource() { return track(super.createBufferSource()); }
+        createOscillator() { return track(super.createOscillator()); }
+      };
+    })()""")
     page.goto(url)
     expect(page.locator("#menu")).to_be_visible()
     expect(page.locator("#board2d button")).to_have_count(63)
     if webgl:
         expect(page.locator("#view")).to_be_enabled(timeout=60000)
         expect(page.locator("#scene canvas")).to_be_visible()
+        page.locator(".preferences summary").click()
+        page.locator("#menuSound").click()
+        page.wait_for_function("audioStats.sources > 0")
+        page.locator("#menuSound").click()
+        page.wait_for_function("audioStats.contexts === 1 && audioStats.sources === 0")
         for quality, cap in [("low", .8), ("high", 1.5), ("medium", 1)]:
             page.select_option("#quality", quality)
             size = page.locator("#scene canvas").evaluate("(c) => [c.width, c.clientWidth, devicePixelRatio]")

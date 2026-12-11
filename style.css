@@ -34,3 +34,24 @@
 @media (orientation: landscape) and (max-height: 520px) {
   #scene, html:fullscreen body #scene { height: 78dvh; }
 }
+
+/* Carved stone, aged brass and a continuous playing surface. */
+body{background:radial-gradient(ellipse at top,#30493a,#14261f 68%);color:#efe8d5}
+.masthead{color:#efe8d5;border-color:#65714e}.masthead small,.masthead .version,.matchline .eyebrow,footer{color:#c4c6a4}
+.mark,.crest{border-radius:32% 32% 46% 46%;box-shadow:inset 0 0 0 2px #c4a367}
+.hud,.arena,.below details{color:var(--ink)}.game{max-width:1800px}
+.arena{border:3px solid #806a45;border-radius:8px;box-shadow:0 10px 34px #081b1355}
+.hud{background:linear-gradient(145deg,#f3ebcf,#d5d7bd);border-radius:4px 4px 20px 20px;border-top:4px solid var(--team)}
+.stage-head,.stage-tools,.session-tools{background:#e0dfc9}.stage-head{border-bottom:3px solid #a58c59}
+.menu{width:min(890px,calc(100% - 24px));border:2px solid #ac925e;border-radius:10px;background:#f2edd9}
+.menu-art{background:linear-gradient(0deg,#12281deb,#192f24aa 60%,#21362977),url('./docs/daylight/medium.webp') center/cover;align-items:flex-start;padding:36px}
+.menu-art h2{font-family:Georgia,serif;font-weight:bold;color:#ffeac0;font-size:clamp(46px,7vw,82px);line-height:.94;text-shadow:0 3px 0 #634b30;margin:14px 0}
+.menu-art h2 small{font:700 .28em var(--ui-font);color:#e6c789}
+.menu-seal{display:grid;place-items:center;width:64px;height:64px;transform:rotate(-6deg);border:2px solid #d7bb7a;border-radius:25% 25% 48% 48%;color:#ffdfa3}
+.menu-form{padding:22px;justify-content:start}.menu-form details{margin-top:8px;background:#e7e5cf}.preferences input[type=range]{width:100%}
+.menu-form #new,.result #replay{color:#322817;background:linear-gradient(#f4d692,#c5a366);border:1px solid #a88c57}
+.result>div{border:3px double #b99c66;background:linear-gradient(#fff7dd,#e4dfc4);color:#26392e}
+@media(prefers-reduced-motion:no-preference){.result:not([hidden])>div{animation:result-arrive .32s ease-out}.turn.finished{color:#805b21}@keyframes result-arrive{from{opacity:0;transform:translateY(8px) scale(.97)}to{opacity:1;transform:none}}}
+@media(max-width:480px){.menu-art{padding:15px 22px}.menu-art h2{font-size:40px}.menu-art h2 br{display:inline}.menu-art .menu-seal{display:none}.menu-form{padding:15px}.menu-art h2 br:after{content:" "}}
+
+.mark svg,.menu-seal svg{width:88%;height:88%}
