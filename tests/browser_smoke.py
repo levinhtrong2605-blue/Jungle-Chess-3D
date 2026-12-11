@@ -23,6 +23,23 @@ def smoke(browser, url, webgl):
     page.on("pageerror", lambda error: errors.append(str(error)))
     if not webgl:
         page.route("https://cdn.jsdelivr.net/**", lambda route: route.abort())
+    if webgl:
+        # Inspect the real draw calls that become Three.js sprite textures.
+        page.add_init_script("""(() => {
+          window.labelBounds = [];
+          const original = CanvasRenderingContext2D.prototype.fillText;
+          CanvasRenderingContext2D.prototype.fillText = function(text, x, y, ...args) {
+            if (/^[1-8] /.test(text)) {
+              const m = this.measureText(text);
+              window.labelBounds.push({
+                text, font: this.font, loaded: document.fonts.check(this.font, text),
+                fits: x - m.actualBoundingBoxLeft >= 11 && x + m.actualBoundingBoxRight <= 245
+                  && y - m.actualBoundingBoxAscent >= 9 && y + m.actualBoundingBoxDescent <= 67
+              });
+            }
+            return original.call(this, text, x, y, ...args);
+          };
+        })()""")
     page.goto(url)
     expect(page.locator("#menu")).to_be_visible()
     expect(page.locator("#board2d button")).to_have_count(63)
@@ -36,6 +53,10 @@ def smoke(browser, url, webgl):
     page.locator("#new").click()
     expect(page.locator("#menu")).not_to_be_visible()
     if webgl:
+        labels = page.evaluate("window.labelBounds")
+        assert len({label["text"] for label in labels}) == 8, labels
+        assert all("Noto Sans Game" in label["font"] and label["loaded"] and label["fits"]
+                   for label in labels), labels
         page.locator("#topView").click()
         page.locator("#camera").click()
         page.locator("#view").click()
@@ -62,6 +83,27 @@ def smoke(browser, url, webgl):
     page.locator("#surrender").click()
     page.locator("#confirmSurrender").click()
     expect(page.locator("#result")).to_be_visible()
+    title = page.locator("#resultTitle")
+    expect(title).to_have_text("Đội Xanh chiến thắng!")
+    page.evaluate("document.fonts.ready")
+    assert page.evaluate("""Array.from(document.fonts).some(face =>
+        face.family.includes('Noto Sans Game') && face.weight === '700' && face.status === 'loaded')""")
+    for width, height in [(320, 568), (390, 844), (768, 1024), (844, 390), (1366, 768)]:
+        page.set_viewport_size({"width": width, "height": height})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+        assert title.evaluate("""e => Array.from(e.textContent.matchAll(/[^ ]+/g)).every(match => {
+          const range = new Range();
+          range.setStart(e.firstChild, match.index);
+          range.setEnd(e.firstChild, match.index + match[0].length);
+          const rect = range.getBoundingClientRect(), box = e.getBoundingClientRect();
+          return range.getClientRects().length === 1 && rect.left >= box.left - 1
+              && rect.right <= box.right + 1 && rect.top >= box.top - 1 && rect.bottom <= box.bottom + 1;
+        })"""), width
+    page.locator("#fullscreen").click()
+    page.wait_for_function("!!document.fullscreenElement")
+    expect(title).to_be_visible()
+    page.locator("#fullscreen").click()
+    page.wait_for_function("!document.fullscreenElement")
     page.locator("#review").click()
     page.locator("#menuBtn").click()
     page.locator("#mode").select_option("ai")

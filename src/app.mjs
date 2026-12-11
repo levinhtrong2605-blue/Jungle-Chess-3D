@@ -80,7 +80,10 @@ async function fullscreen(){try{if(document.fullscreenElement)await document.exi
 $('fullscreen').onclick=fullscreen;$('fullscreen').disabled=!document.documentElement.requestFullscreen;document.addEventListener('fullscreenchange',()=>{$('fullscreen').setAttribute('aria-pressed',String(!!document.fullscreenElement));$('fullscreen').title=document.fullscreenElement?'Thoát toàn màn hình (F)':'Toàn màn hình (F)';$('fullscreen').querySelector('span').textContent=document.fullscreenElement?'Thoát toàn màn hình':'Toàn màn hình';$('fullscreen').setAttribute('aria-label',document.fullscreenElement?'Thoát toàn màn hình':'Toàn màn hình');scene?.resize();});
 document.addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||e.repeat||$('menu').open||surrenderPending||['INPUT','SELECT','TEXTAREA','BUTTON'].includes(e.target.tagName))return;switch(e.key.toLowerCase()){case 'u':undo();break;case 'c':if(!twoD)scene?.resetCamera();break;case 'v':if(!twoD)scene?.topView();break;case 'f':if(!$('fullscreen').disabled)fullscreen();break;case 'escape':openMenu();break;}});
 render();view(true);openMenu();
-(async()=>{try{const {createScene}=await import('./scene.mjs');scene=createScene($('scene'),pick);const canvas=$('scene').querySelector('canvas');
+(async()=>{try{const {createScene}=await import('./scene.mjs');// Canvas textures are rasterized once per rank. Resolve their face before drawing.
+ const labelFont = '700 33px ' + getComputedStyle(document.documentElement).fontFamily;
+ if (document.fonts) await document.fonts.load(labelFont, names.join(' ')).catch(() => {});
+ scene=createScene($('scene'),pick,labelFont);const canvas=$('scene').querySelector('canvas');
  canvas?.addEventListener('webglcontextlost',e=>{e.preventDefault();contextLost=true;view(true);$('view').disabled=true;$('view').textContent='3D tạm gián đoạn';$('viewNote').textContent='Mất kết nối WebGL · Tiếp tục chơi 2D.';});
  canvas?.addEventListener('webglcontextrestored',()=>{contextLost=false;$('view').disabled=false;view(true);render();$('viewNote').textContent='3D đã phục hồi · Có thể chuyển lại 3D.';});
  $('view').disabled=false;view(started?twoD:false);render();}catch(e){console.warn('3D unavailable',e);view(true);$('view').disabled=true;$('view').textContent='3D không khả dụng';$('viewNote').textContent='Đang chơi 2D · Kiểm tra mạng hoặc WebGL để dùng 3D.';}})();

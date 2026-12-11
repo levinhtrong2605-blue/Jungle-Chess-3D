@@ -2,7 +2,7 @@ import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {terrain,names} from './engine.mjs';
 import {transition,motionPose,capturePose} from './motion.mjs';
-export function createScene(host,pick){
+export function createScene(host,pick,labelFont = '700 33px sans-serif'){
  const world=new T.Scene();world.background=new T.Color(0xb3c9a5);world.fog=new T.Fog(0xb3c9a5,19,38);
  const renderer=new T.WebGLRenderer({antialias:true,alpha:false});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;host.append(renderer.domElement);
  const camera=new T.PerspectiveCamera(43,1,.1,80);const control=new OrbitControls(camera,renderer.domElement);control.enableDamping=true;control.enablePan=false;control.minDistance=5;control.maxDistance=45;control.maxPolarAngle=Math.PI*.46;control.minPolarAngle=.025;control.mouseButtons={LEFT:null,MIDDLE:T.MOUSE.DOLLY,RIGHT:T.MOUSE.ROTATE};control.touches={ONE:T.TOUCH.ROTATE,TWO:T.TOUCH.DOLLY_PAN};
@@ -86,7 +86,7 @@ export function createScene(host,pick){
    const canvas=document.createElement('canvas');canvas.width=256;canvas.height=76;const ctx=canvas.getContext('2d');
    if(!ctx)return null;
    ctx.fillStyle='#f8f4df';ctx.fillRect(9,7,238,62);ctx.strokeStyle='#435746';ctx.lineWidth=4;ctx.strokeRect(9,7,238,62);
-   ctx.fillStyle='#29392f';ctx.font='bold 33px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(rank+' '+names[rank],128,38);
+   ctx.fillStyle='#29392f';ctx.font=labelFont;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(rank+' '+names[rank],128,38);
    const tex=new T.CanvasTexture(canvas);tex.colorSpace=T.SRGBColorSpace;labelTextures.set(rank,tex);
   }
   const sprite=new T.Sprite(new T.SpriteMaterial({map:labelTextures.get(rank),depthTest:true,depthWrite:false}));sprite.position.set(0,1.02,0);sprite.scale.set(.83,.245,1);return sprite;
