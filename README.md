@@ -61,3 +61,8 @@ Lịch sử hiển thị 100 nước mới nhất để hạn chế tạo DOM qu
 
 ## Tiến độ nightly
 Xem [nhật ký nâng cấp và kiểm thử](docs/NIGHTLY_PROGRESS.md). Luật hòa 3 lần lặp thế / 200 nửa lượt là quy ước dự án, không phải luật thống nhất của mọi biến thể cờ thú.
+
+### Mô hình linh thú
+Mở `models.html` để xem và xoay tám mẫu dùng trực tiếp trên bàn cờ.
+Hình học, màu lông, hoa văn và trang sức được tạo riêng trong `src/beasts.mjs`, theo giấy phép MIT của dự án. Không dùng mô hình hoặc texture bên ngoài.
+Mỗi loài dùng chung hình học giữa hai đội. Thân, đầu và các chi tiết cố định được gộp thành một mesh có màu theo đỉnh; bốn chân còn độc lập để giữ hoạt ảnh bước đi.

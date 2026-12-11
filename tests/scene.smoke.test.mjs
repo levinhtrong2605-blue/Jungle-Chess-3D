@@ -25,12 +25,12 @@ async function sceneSmoke(sceneSource,engineSource,motionSource){
  const T={Shape:class{moveTo(){}lineTo(){}closePath(){}},ExtrudeGeometry:Geo,Scene,Color:class{},Fog:class{},WebGLRenderer:Renderer,OrthographicCamera:Camera,Vector3:Vec,Vector2:Vec,Group:Obj,Object3D:Obj,Mesh,Sprite,InstancedMesh:Instanced,MeshBasicMaterial:Material,MeshStandardMaterial:Material,SpriteMaterial:Material,SphereGeometry:Geo,BoxGeometry:Geo,CylinderGeometry:Geo,ConeGeometry:Geo,RingGeometry:Geo,HemisphereLight:Light,DirectionalLight:Light,CanvasTexture:class{constructor(){textureCount++;}},Raycaster:Ray,MOUSE:{},TOUCH:{}};
  const host={hidden:false,clientWidth:700,clientHeight:900,append(){}},document={hidden:false,createElement:()=>new Canvas()},ResizeObserver=class{observe(){}};
  const body=sceneSource.replace(/^import .*;\s*$/gm,"").replace("export function createScene","function createScene")+"\nreturn createScene;";
- const create=new Function('boardHalfHeight','treeClearsBoard','maxTilt','maxYaw','T','OrbitControls','terrain','names','transition','motionPose','capturePose','document','devicePixelRatio','ResizeObserver','globalThis',body)(boardHalfHeight,treeClearsBoard,maxTilt,maxYaw,T,Controls,engine.terrain,engine.names,motion.transition,motion.motionPose,motion.capturePose,document,1,ResizeObserver,{matchMedia:()=>reduced});
+ const create=new Function('buildBeast','boardHalfHeight','treeClearsBoard','maxTilt','maxYaw','T','OrbitControls','terrain','names','transition','motionPose','capturePose','document','devicePixelRatio','ResizeObserver','globalThis',body)(()=>({body:new Obj(),limbs:[]}),boardHalfHeight,treeClearsBoard,maxTilt,maxYaw,T,Controls,engine.terrain,engine.names,motion.transition,motion.motionPose,motion.capturePose,document,1,ResizeObserver,{matchMedia:()=>reduced});
  const scene=create(host,i=>chosen.push(i));
  const all=(o=root)=>[o,...o.children.flatMap(c=>all(c))],animals=()=>all().filter(o=>o.userData.body),piece=i=>animals().find(g=>g.userData.cell===i);
  let t=0;const frames=(n=1)=>{for(let i=0;i<n;i++){t+=50;renderer.loop(t);}},near=(a,b)=>Math.abs(a-b)<1e-8;
  let s=engine.initial();scene.sync(s,null,[]);frames();
- check(animals().length===16&&textureCount===8,'16 animal groups, 8 shared label textures');
+ check(animals().length===16&&textureCount===0,'16 animal groups, no floating labels');
  check(all().filter(o=>o instanceof Instanced).length>0,'scenery instanced');
  for(let i=0;i<63;i++)if(s.board[i]){const g=piece(i);check(g&&near(g.position.x,i%7-3)&&near(g.position.z,Math.floor(i/7)-4),'initial coordinate '+i);}
  const g=piece(42);scene.sync(s,42,engine.legalMoves(s,42));check(g.scale.x>1&&animals().length===16,'select without rebuilding');

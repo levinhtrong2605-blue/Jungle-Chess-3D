@@ -1,9 +1,10 @@
+import {buildBeast} from './beasts.mjs';
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {terrain,names} from './engine.mjs';
 import {transition,motionPose,capturePose} from './motion.mjs';
 import {boardHalfHeight,treeClearsBoard,maxTilt,maxYaw} from './board-camera.mjs';
-export function createScene(host,pick,labelFont = '700 33px sans-serif'){
+export function createScene(host,pick){
  const world=new T.Scene();world.background=new T.Color(0xb3c9a5);world.fog=new T.Fog(0xb3c9a5,19,38);
  const renderer=new T.WebGLRenderer({antialias:true,alpha:false});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;host.append(renderer.domElement);
  const camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 80);
@@ -157,88 +158,17 @@ export function createScene(host,pick,labelFont = '700 33px sans-serif'){
  for(const {geo,color,items} of batches.values()){
   const m=new T.InstancedMesh(geo,mat(color),items.length);items.forEach((matrix,i)=>m.setMatrixAt(i,matrix));m.instanceMatrix.needsUpdate=true;m.castShadow=true;m.receiveShadow=true;world.add(m);
  }
- const group=new T.Group();world.add(group);const pieces=new Map(),labelTextures=new Map();
+ const group=new T.Group();world.add(group);const pieces=new Map();
  const hitGeometry=new T.BoxGeometry(.80,1.0,.80),hitMaterial=new T.MeshBasicMaterial({visible:false});
- // Original procedural silhouettes. The front of each model is local -Z.
- // Profiles: body width/height/length, head size, palette, leg height.
- const profiles=[null,
-  [.18,.15,.23,.15,0x9a8f83,.09], // rat
-  [.20,.19,.28,.19,0xd8ad78,.13], // cat
-  [.22,.20,.29,.19,0xbb8958,.14], // dog
-  [.22,.20,.33,.18,0x7d8790,.17], // wolf
-  [.23,.21,.33,.18,0xd6a041,.15], // leopard
-  [.25,.23,.34,.21,0xd98c37,.14], // tiger
-  [.24,.23,.31,.22,0xcda15f,.15], // lion
-  [.29,.25,.32,.24,0x98a4ac,.14]  // elephant
- ];
- function label(rank){
-  if(!labelTextures.has(rank)){
-   const canvas=document.createElement('canvas');canvas.width=256;canvas.height=76;const ctx=canvas.getContext('2d');
-   if(!ctx)return null;
-   ctx.fillStyle='#f8f4df';ctx.fillRect(9,7,238,62);ctx.strokeStyle='#435746';ctx.lineWidth=4;ctx.strokeRect(9,7,238,62);
-   ctx.fillStyle='#29392f';ctx.font=labelFont;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(rank+' '+names[rank],128,38);
-   const tex=new T.CanvasTexture(canvas);tex.colorSpace=T.SRGBColorSpace;labelTextures.set(rank,tex);
-  }
-  const sprite=new T.Sprite(new T.SpriteMaterial({map:labelTextures.get(rank),depthTest:true,depthWrite:false}));sprite.position.set(0,1.02,0);sprite.scale.set(.83,.245,1);return sprite;
- }
  function animal(p){
-  const rank=Math.abs(p),[w,h,l,head,color,leg]=profiles[rank],g=new T.Group(),a=new T.Group(),limbs=[],team=p>0?0xba5144:0x427cb6;
-  mesh(g,cyl,0xe7d7ad,0,.026,0,.415,.052,.415,false);
-  mesh(g,cyl,team,0,.095,0,.385,.125,.385);
-  a.position.y=.15;g.add(a);
-  const bodyY=leg+h*.77,headY=bodyY+h*.56,headZ=-l*.78;
-  mesh(a,sphere,color,0,bodyY,.045,w,h,l);
-  for(const x of [-w*.65,w*.65])for(const z of [-l*.59,l*.63]){
-   const joint=new T.Group();joint.position.set(x,leg+.055,z);a.add(joint);limbs.push(joint);
-   mesh(joint,sphere,color,0,-leg*.5,0,.065+rank*.002,leg*.72,.075);
-   mesh(joint,sphere,rank===8?0x78858b:color,0,-leg*.89,-.026,.08,.046,.092,false);
-  }
-  if(rank===7){
-   mesh(a,sphere,0x956032,0,headY,headZ,head*1.38,head*1.27,head*.80);
-   for(let i=0;i<7;i++){const t=i*Math.PI*2/7;mesh(a,sphere,0xa36d37,Math.cos(t)*head*.89,headY+Math.sin(t)*head*.93,headZ+.025,.095,.10,.115,false);}
-  }
-  mesh(a,sphere,color,0,headY,headZ,head,head*.91,head*.96);
-  for(const side of [-1,1]){
-   const x=side*head*.76;
-   if(rank===8){mesh(a,sphere,color,side*.235,headY+.015,headZ+.025,.13,.225,.085);mesh(a,sphere,0xbac0bd,side*.275,headY+.015,headZ-.025,.075,.15,.035,false);}
-   else if(rank===1){mesh(a,sphere,0xb4a59d,x,headY+head*.72,headZ,.09,.104,.044);mesh(a,sphere,0xd5aaa1,x,headY+head*.72,headZ-.032,.057,.065,.018,false);}
-   else if(rank===2||rank===4){mesh(a,cone,color,x,headY+head*.98,headZ,.077,.18,.067).rotation.z=-side*.12;}
-   else if(rank===3){mesh(a,sphere,0x9b653e,x,headY-.025,headZ,.070,.18,.065).rotation.z=-side*.23;}
-   else mesh(a,sphere,rank===6?0x754b33:color,x,headY+head*.75,headZ,.065,.071,.06);
-   mesh(a,sphere,0x272b28,side*head*.54,headY+.028,headZ-head*.79,.024,.028,.018,false);
-   mesh(a,sphere,0xfff7db,side*head*.54+.006,headY+.036,headZ-head*.85,.008,.009,.006,false);
-  }
-  if(rank===8){
-   const trunk=new T.Group();trunk.position.set(0,headY-.11,headZ-.19);a.add(trunk);
-   mesh(trunk,sphere,color,0,-.105,-.025,.065,.18,.073).rotation.x=.18;
-   mesh(trunk,sphere,color,0,-.22,-.088,.062,.063,.095);
-   for(const x of [-.12,.12])mesh(a,cone,0xffedcb,x,headY-.125,headZ-.24,.035,.18,.035).rotation.x=-1.25;
-  }else{
-   const snout=rank===1||rank===4?.135:rank===3?.12:.085;
-   mesh(a,sphere,rank===4?0xb8bfc0:0xf0d0a3,0,headY-.075,headZ-head*.77,.12,.09,snout);
-   mesh(a,sphere,0x3c322b,0,headY-.045,headZ-head*.77-snout*.85,.043,.028,.031,false);
-  }
-  const tail=new T.Group();tail.position.set(0,bodyY-.03,l*.87);a.add(tail);
-  if(rank===1){mesh(tail,sphere,0xc6a199,0,-.04,.16,.035,.036,.22).rotation.y=.28;}
-  else if(rank===8){mesh(tail,sphere,0x78858b,0,-.08,.05,.026,.12,.035).rotation.x=-.28;}
-  else{
-   const length=rank===4?.18:rank===2?.17:.13;
-   mesh(tail,sphere,color,0,.045,length,.05,rank===4?.095:.06,length).rotation.x=-.52;
-   if(rank===7)mesh(tail,sphere,0x80502b,0,.095,length*1.76,.06,.07,.067);
-  }
-  if(rank===5||rank===6){
-   for(const side of [-1,1])for(let j=0;j<4;j++){
-    const z=-l*.63+j*l*.47,y=bodyY+h*.15+(j%2)*h*.18;
-    const stripe=mesh(a,sphere,rank===6?0x61402d:0x805630,side*w*.93,y,z,.017,rank===6?.09:.035,rank===6?.032:.045,false);stripe.rotation.x=side*.25;
-   }
-   if(rank===6)for(let j=0;j<3;j++)mesh(a,sphere,0x61402d,0,bodyY+h*.985,-l*.56+j*l*.5,w*.55,.013,.025,false);
-  }
-  a.rotation.y=p>0?0:Math.PI;
-  const tag=label(rank);if(tag)g.add(tag);
+  const rank=Math.abs(p),g=new T.Group(),{body:a,limbs}=buildBeast(rank);
+  mesh(g,cyl,0xaf9160,0,.022,0,.39,.044,.39,false);
+  mesh(g,cyl,p>0?0xad3d34:0x3266a0,0,.069,0,.37,.075,.37);
+  a.position.y=.107;a.rotation.y=p>0?0:Math.PI;g.add(a);
   // Raycast one simple volume per stationary piece, rather than all detail meshes.
   const hit=new T.Mesh(hitGeometry,hitMaterial);
   hit.position.y=.50;g.add(hit);g.userData.hit=hit;
-  g.userData.body=a;g.userData.limbs=limbs;g.userData.tail=tail;group.add(g);return g;
+  g.userData.body=a;g.userData.limbs=limbs;group.add(g);return g;
  }
  let previous=null,lastMove=null;
  const destinations=new Set();
