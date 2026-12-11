@@ -47,23 +47,79 @@ export function createScene(host,pick,labelFont = '700 33px sans-serif'){
  const reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
  const at=i=>[i%7-3,Math.floor(i/7)-4],height=i=>terrain(i)==='water'?.015:.08;
  function location(i){const [x,z]=at(i);return new T.Vector3(x,height(i),z);}
- mesh(world,box,0x516e48,0,-.44,0,7.65,.63,9.65);
- mesh(world,box,0x9b7950,0,-.18,0,7.64,.17,9.64);
- mesh(world,box,0x879d70,0,-.86,0,45,.2,45,false);
+ // Decorative scenery is batched by shared geometry and material, independent of picking.
+ let seed=419;function rand(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;}
+ const batches=new Map();
+ function decor(geo,color,x,y,z,sx,sy,sz,ry=0,rx=0){
+  const key=geo.uuid+':'+color;if(!batches.has(key))batches.set(key,{geo,color,items:[]});
+  const o=new T.Object3D();o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.rotation.order='YXZ';o.rotation.y=ry;o.rotation.x=rx;o.updateMatrix();batches.get(key).items.push(o.matrix.clone());
+ }
+ // Chamfered limestone pavers share one beveled extrusion.
+ const outline=new T.Shape();
+ const corners=[[-.41,-.47],[.40,-.47],[.47,-.39],[.47,.41],[.39,.47],[-.41,.47],[-.47,.39],[-.47,-.39]];
+ corners.forEach(([x,y],i)=>i?outline.lineTo(x,y):outline.moveTo(x,y));outline.closePath();
+ const slab=new T.ExtrudeGeometry(outline,{depth:.13,bevelEnabled:true,bevelSegments:1,bevelSize:.012,bevelThickness:.012});
+ slab.rotateX(-Math.PI/2);slab.translate(0,-.062,0);
+ // Tint shallow water along each pool's four banks; use world coordinates
+ // so the color gradient continues across the six cells of each river.
+ mat(0x197c7a).onBeforeCompile=shader=>{
+  shader.vertexShader='varying vec2 riverXZ;\n'+shader.vertexShader.replace('#include <worldpos_vertex>',
+   '#include <worldpos_vertex>\nriverXZ=(modelMatrix*vec4(transformed,1.0)).xz;');
+  shader.fragmentShader='varying vec2 riverXZ;\n'+shader.fragmentShader.replace('#include <color_fragment>',
+   '#include <color_fragment>\nfloat bank=min(1.0-abs(abs(riverXZ.x)-1.5),1.5-abs(riverXZ.y)); diffuseColor.rgb=mix(vec3(0.07,0.48,0.37),vec3(0.008,0.16,0.19),smoothstep(0.0,0.78,bank));');
+ };
+ const leaf=new T.SphereGeometry(1,6,4);
+ const stone=0x73796a, moss=0x697d42, amber=0xba9756;
+ // Split courses reveal masonry joints on all four faces.
+ for(const side of [-1,1]){
+  for(let j=-4;j<=4;j++){
+   decor(box,stone,side*3.65,-.38,j,.34,.58,.96);
+   if(j%3===0)for(let n=0;n<6;n++){
+    decor(cyl,0x57643b,side*3.83,-.13-n*.069,j+Math.sin(n*.7)*.06,.018,.09,.018,0,Math.cos(n*.7)*.4);
+    if(n%2===0)decor(leaf,moss,side*3.84,-.14-n*.069,j+.065,.026,.045,.078);
+   }
+   decor(sphere,moss,side*3.65,-.09,j+.21,.16,.07,.32);
+  }
+  for(let j=-3;j<=3;j++)decor(box,stone,j,-.38,side*4.65,.96,.58,.34);
+  for(let k=0;k<4;k++)decor(box,stone,0,-.2-k*.15,side*(4.83+k*.24),2.3+k*.16,.24,.38);
+ }
+ mesh(world,box,0x434e49,0,-.44,0,7.65,.63,9.65);
+ mesh(world,box,0x535d51,0,-.18,0,7.64,.17,9.64);
+ mesh(world,box,0x405e46,0,-.86,0,45,.2,45,false);
  const tiles=[],marks=[],trails=[],ripples=[];
  const moveMat=flat(0xfce7a2,.95),captureMat=flat(0xd96d58,.95),selectedMat=flat(0xffcf65),trailMat=flat(0xf1df9a,.55);
  function marker(i,r,material,y){const [x,z]=at(i),m=new T.Mesh(ring,material);m.rotation.x=-Math.PI/2;m.position.set(x,y,z);m.scale.setScalar(r);m.visible=false;world.add(m);return m;}
  for(let i=0;i<63;i++){
-  const [x,z]=at(i),t=terrain(i),color=t==='water'?0x418ba0:t==='trap'?0xd3ad65:t==='den'?0x82704d:(i+Math.floor(i/7))%2?0x91ac70:0xb0c68b;
-  const tile=mesh(world,box,color,x,t==='water'?-.09:0,z,.965,.16,.965,false);tile.userData.cell=i;tiles.push(tile);
+  const [x,z]=at(i),t=terrain(i),color=t==='water'?0x197c7a:t==='trap'?0xd3ad65:t==='den'?0x82704d:(i+Math.floor(i/7))%2?0xa0a18b:0xb6b398;
+  const tile=mesh(world,t==='water'?box:slab,color,x,t==='water'?-.09:(x===0&&Math.abs(z)<=1?-.018:0),z,1,t==='water'?.16:1,1,false);tile.userData.cell=i;tiles.push(tile);
+  if(t==='water'){
+   for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
+    if(terrain(i+dx+7*dz)==='water')continue;
+    for(const offset of [-.31,0,.31])decor(sphere,stone,x+dx*.48+dz*offset,-.035,z+dz*.48+dx*offset,dx?.08:.17,.08,dz?.08:.17);
+   }
+   decor(sphere,0x399c89,x+.21,-.012,z-.21,.15,.013,.08);
+  }
+  // The central north-south land causeway crosses only existing dry cells.
+  if(x===0 && Math.abs(z)<=1 && t==='land'){
+   for(let k=-2;k<=2;k++)decor(box,k%2?0x99734e:0x876442,x,.07,z+k*.18,.80,.012,.16);
+   for(const dx of [-.32,.32])decor(box,amber,x+dx,.075,z,.035,.008,.88);
+  }
   if(t==='den'){
    const owner=i<30?0x527eb2:0xb75944,back=z+(i<30?-.32:.32);
    mesh(world,box,0x4c503e,x,.105,z,.70,.05,.70,false);
    for(const dx of [-.30,.30])mesh(world,box,0xb8ab88,x+dx,.24,back,.15,.32,.18);
    mesh(world,box,0xa09370,x,.40,back,.75,.15,.22);
+   for(const dx of [-.31,.31]){
+    decor(box,stone,x+dx,.12,back,.24,.16,.29);
+    decor(box,amber,x+dx,.34,back,.22,.07,.27);
+   }
+   const crest=mesh(world,i<30?cone:cyl,owner,x,.53,back,.115,.19,.115);
+   crest.rotation.x=i<30?0:Math.PI/2;
    mesh(world,box,owner,x,.465,back,.48,.045,.23,false);
   }
   if(t==='trap'){
+   const seal=mesh(world,ring,0x924627,x,.092,z,.34,.34,.34,false);
+   seal.rotation.x=-Math.PI/2;
    for(const dx of [-.29,.29])for(const dz of [-.29,.29])mesh(world,cone,0x8b6840,x+dx,.13,z+dz,.065,.11,.065,false);
    for(const a of [-Math.PI/4,Math.PI/4])mesh(world,box,0x9b763e,x,.089,z,.43,.013,.07,false).rotation.y=a;
   }
@@ -73,24 +129,30 @@ export function createScene(host,pick,labelFont = '700 33px sans-serif'){
   }
   marks.push(marker(i,.29,moveMat,.135));trails.push(marker(i,.47,trailMat,.12));
  }
- // Decorative scenery is batched by shared geometry and material, independent of picking.
- let seed=419;function rand(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;}
- const batches=new Map();
- function decor(geo,color,x,y,z,sx,sy,sz,ry=0){
-  const key=geo.uuid+':'+color;if(!batches.has(key))batches.set(key,{geo,color,items:[]});
-  const o=new T.Object3D();o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.rotation.y=ry;o.updateMatrix();batches.get(key).items.push(o.matrix.clone());
- }
  for(let j=0;j<36;j++){
   const a=rand()*Math.PI*2,r=6.3+rand()*7,x=Math.cos(a)*r,z=Math.sin(a)*r;
   const h=1.5+rand()*1.5,b=-.75;
   if(!treeClearsBoard(x,z,h))continue;
   decor(cyl,0x92724d,x,b+h*.37,z,.14,h*.74,.14);
-  const colors=[0x517a45,0x6b9654,0x82a960];
-  for(let k=0;k<3;k++)decor(cone,colors[k],x,b+h*(.58+k*.19),z,.83-k*.16,h*.54,.83-k*.16,rand()*6.28);
+  // Two whorls of ribbed, drooping palm fronds.
+  for(let k=0;k<8;k++){
+   const angle=k*Math.PI/4+a,reach=k%2?.36:.44;
+   decor(leaf,k%2?0x397653:0x59834a,x+Math.sin(angle)*reach,b+h*.80,z+Math.cos(angle)*reach,.16,.055,.53,angle,.28);
+   decor(leaf,0x86a155,x+Math.sin(angle)*reach,b+h*.85,z+Math.cos(angle)*reach,.022,.024,.48,angle,.28);
+  }
+  for(let n=0;n<5;n++)decor(sphere,0x496842,x+.15*Math.cos(n),b+h*(.24+n*.10),z+.15*Math.sin(n),.06,.16,.06);
+
  }
  for(let j=0;j<52;j++){
   const a=rand()*Math.PI*2,r=5.3+rand()*5,x=Math.cos(a)*r,z=Math.sin(a)*r;if(Math.abs(x)<4.4&&Math.abs(z)<5.3)continue;
   decor(sphere,j%3===0?0x969d82:0x688f54,x,-.67,z,.15+rand()*.34,.15+rand()*.25,.18+rand()*.3,rand()*6.28);
+ }
+ // Broken escarpments, scattered monoliths and grass beyond the slab.
+ for(const side of [-1,1])for(let j=-4;j<5;j++){
+  const x=side*(5.6+rand()),z=j*1.24;
+  decor(slab,stone,x,-.76,z,1.25,2+rand()*3,1.4,rand());
+  if(j%3===0)decor(slab,stone,x,-.53,z,.77,4,.9,rand());
+  for(let k=0;k<4;k++)decor(cone,moss,x+rand()*.6,-.36,z+rand()*.5,.07,.45,.07);
  }
  for(const {geo,color,items} of batches.values()){
   const m=new T.InstancedMesh(geo,mat(color),items.length);items.forEach((matrix,i)=>m.setMatrixAt(i,matrix));m.instanceMatrix.needsUpdate=true;m.castShadow=true;m.receiveShadow=true;world.add(m);

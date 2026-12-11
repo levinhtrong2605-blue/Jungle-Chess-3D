@@ -11,7 +11,7 @@ async function sceneSmoke(sceneSource,engineSource,motionSource){
  }
  class Obj{constructor(){this.position=new Vec();this.scale=new Vec(1,1,1);this.rotation=new Vec();this.userData={};this.visible=true;this.children=[];this.matrix={clone:()=>({})};}add(...xs){for(const x of xs){x.parent=this;this.children.push(x);}}updateMatrix(){}}
  class Scene extends Obj{constructor(){super();root=this;}}
- class Geo{constructor(){this.uuid=String(++serial);}}
+ class Geo{rotateX(){}translate(){}constructor(){this.uuid=String(++serial);}}
  class Material{constructor(opts){Object.assign(this,opts);}}
  class Mesh extends Obj{constructor(g,m){super();this.geometry=g;this.material=m;}}
  class Sprite extends Obj{constructor(m){super();this.material=m;}}
@@ -22,7 +22,7 @@ async function sceneSmoke(sceneSource,engineSource,motionSource){
  class Renderer{constructor(){this.domElement=new Canvas();this.shadowMap={};renderer=this;this.draws=0;}setPixelRatio(){}setSize(){}setAnimationLoop(fn){this.loop=fn;}render(){this.draws++;}}
  class Ray{constructor(){ray=this;this.hits=[];}setFromCamera(){}intersectObjects(objects){this.objects=objects;return this.hits.filter(h=>objects.includes(h.object));}}
  class Controls{constructor(){this.target=new Vec();this.mouseButtons={};this.touches={};}update(){}addEventListener(){}getAzimuthalAngle(){return 0;}getPolarAngle(){return 0;}}
- const T={Scene,Color:class{},Fog:class{},WebGLRenderer:Renderer,OrthographicCamera:Camera,Vector3:Vec,Vector2:Vec,Group:Obj,Object3D:Obj,Mesh,Sprite,InstancedMesh:Instanced,MeshBasicMaterial:Material,MeshStandardMaterial:Material,SpriteMaterial:Material,SphereGeometry:Geo,BoxGeometry:Geo,CylinderGeometry:Geo,ConeGeometry:Geo,RingGeometry:Geo,HemisphereLight:Light,DirectionalLight:Light,CanvasTexture:class{constructor(){textureCount++;}},Raycaster:Ray,MOUSE:{},TOUCH:{}};
+ const T={Shape:class{moveTo(){}lineTo(){}closePath(){}},ExtrudeGeometry:Geo,Scene,Color:class{},Fog:class{},WebGLRenderer:Renderer,OrthographicCamera:Camera,Vector3:Vec,Vector2:Vec,Group:Obj,Object3D:Obj,Mesh,Sprite,InstancedMesh:Instanced,MeshBasicMaterial:Material,MeshStandardMaterial:Material,SpriteMaterial:Material,SphereGeometry:Geo,BoxGeometry:Geo,CylinderGeometry:Geo,ConeGeometry:Geo,RingGeometry:Geo,HemisphereLight:Light,DirectionalLight:Light,CanvasTexture:class{constructor(){textureCount++;}},Raycaster:Ray,MOUSE:{},TOUCH:{}};
  const host={hidden:false,clientWidth:700,clientHeight:900,append(){}},document={hidden:false,createElement:()=>new Canvas()},ResizeObserver=class{observe(){}};
  const body=sceneSource.replace(/^import .*;\s*$/gm,"").replace("export function createScene","function createScene")+"\nreturn createScene;";
  const create=new Function('boardHalfHeight','treeClearsBoard','maxTilt','maxYaw','T','OrbitControls','terrain','names','transition','motionPose','capturePose','document','devicePixelRatio','ResizeObserver','globalThis',body)(boardHalfHeight,treeClearsBoard,maxTilt,maxYaw,T,Controls,engine.terrain,engine.names,motion.transition,motion.motionPose,motion.capturePose,document,1,ResizeObserver,{matchMedia:()=>reduced});
