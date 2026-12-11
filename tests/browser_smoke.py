@@ -46,6 +46,11 @@ def smoke(browser, url, webgl):
     if webgl:
         expect(page.locator("#view")).to_be_enabled(timeout=60000)
         expect(page.locator("#scene canvas")).to_be_visible()
+        for quality, cap in [("low", .8), ("high", 1.5), ("medium", 1)]:
+            page.select_option("#quality", quality)
+            size = page.locator("#scene canvas").evaluate("(c) => [c.width, c.clientWidth, devicePixelRatio]")
+            assert abs(size[0] - size[1] * min(size[2], cap)) <= 1, (quality, size)
+            assert page.evaluate("localStorage.getItem('jungle.graphics')") == quality
     else:
         expect(page.locator("#view")).to_have_text("3D không khả dụng", timeout=20000)
     page.locator("#mode").select_option("local")

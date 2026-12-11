@@ -66,3 +66,18 @@ Xem [nhật ký nâng cấp và kiểm thử](docs/NIGHTLY_PROGRESS.md). Luật 
 Mở `models.html` để xem và xoay tám mẫu dùng trực tiếp trên bàn cờ.
 Hình học, màu lông, hoa văn và trang sức được tạo riêng trong `src/beasts.mjs`, theo giấy phép MIT của dự án. Không dùng mô hình hoặc texture bên ngoài.
 Mỗi loài dùng chung hình học giữa hai đội. Thân, đầu và các chi tiết cố định được gộp thành một mesh có màu theo đỉnh; bốn chân còn độc lập để giữ hoạt ảnh bước đi.
+
+### Ánh sáng ban ngày và cấu hình đồ họa
+Trong Menu → Đồ họa 3D, lựa chọn có hiệu lực ngay và được lưu trên trình duyệt.
+Trung bình là cấu hình mặc định. Thấp giới hạn tỉ lệ điểm ảnh ở 0,8, tắt bóng động và gió. Trung bình dùng tối đa 1× và bóng 512². Cao dùng tối đa 1,5× và bóng 1024². Hai mức có bóng tái sử dụng bản đồ bóng khi bàn đứng yên. Chế độ giảm chuyển động của hệ điều hành dừng dòng nước và gió.
+
+Đo ở Chromium WebGL2/SwiftShader, viewport 1366×768, DPR 1, camera mặc định, ván mới đứng yên. Mỗi cấu hình lấy trung vị 31 khoảng thời gian sau 12 khung làm nóng; đọc lại một pixel sau mỗi lần vẽ để bao gồm thời gian hoàn tất của renderer. Kết quả một lần chạy, chưa thử GPU Intel vật lý.
+
+| Cấu hình | Bộ đệm | Trung vị (ms) | Draw call lượt vẽ chính |
+|---|---:|---:|---:|
+| Trước | 858×538 | 132,4 | 274 |
+| Thấp | 686×430 | 64,6 | 250 |
+| Trung bình | 858×538 | 121,6 | 250 |
+| Cao | 858×538 | 118,9 | 250 |
+
+[Ảnh trước](docs/daylight/before.webp) · [Ảnh mức Trung bình](docs/daylight/medium.webp)

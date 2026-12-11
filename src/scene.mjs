@@ -4,9 +4,9 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {terrain,names} from './engine.mjs';
 import {transition,motionPose,capturePose} from './motion.mjs';
 import {boardHalfHeight,treeClearsBoard,maxTilt,maxYaw} from './board-camera.mjs';
-export function createScene(host,pick){
+export function createScene(host,pick,initialQuality="medium"){
  const world=new T.Scene();world.background=new T.Color(0xb3c9a5);world.fog=new T.Fog(0xb3c9a5,19,38);
- const renderer=new T.WebGLRenderer({antialias:true,alpha:false});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;host.append(renderer.domElement);
+ const renderer=new T.WebGLRenderer({antialias:true,alpha:false});renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.00;host.append(renderer.domElement);
  const camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 80);
  const control = new OrbitControls(camera, renderer.domElement);
  control.enablePan = false;
@@ -40,8 +40,55 @@ export function createScene(host,pick){
  function topView(){ preset(0, 0); }
  control.addEventListener('change', frameBoard);
  resetCamera();
- world.add(new T.HemisphereLight(0xf5fae7,0x657651,1.65));const sun=new T.DirectionalLight(0xffe8c2,2.2);sun.position.set(-6,12,8);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-9,right:9,top:9,bottom:-9});world.add(sun);
- const materials=new Map();function mat(color){if(!materials.has(color))materials.set(color,new T.MeshStandardMaterial({color,roughness:.79}));return materials.get(color);}
+ // Warm sun through a cool sky, with a slightly green ground bounce.
+ world.add(new T.HemisphereLight(0xdcedfc,0x89916a,1.45));
+ const sun=new T.DirectionalLight(0xffdfad,2.55);
+ sun.position.set(-7,11,-5);
+ Object.assign(sun.shadow.camera,{left:-9,right:9,top:9,bottom:-9,far:34});
+ sun.shadow.normalBias=.023;
+ world.add(sun);
+ const clock={value:0},detail={value:1};
+ const presets={
+  low:{ratio:.8,shadow:0,detail:0},
+  medium:{ratio:1,shadow:512,detail:1},
+  high:{ratio:1.5,shadow:1024,detail:1}
+ };
+ function setQuality(name){
+  const q=presets[name]||presets.medium;
+  renderer.setPixelRatio(Math.min(devicePixelRatio,q.ratio));
+  renderer.shadowMap.enabled=sun.castShadow=!!q.shadow;
+  renderer.shadowMap.autoUpdate=false;
+  if(q.shadow){
+   sun.shadow.mapSize.set(q.shadow,q.shadow);
+   sun.shadow.map?.dispose();sun.shadow.map=null;
+  }
+  renderer.shadowMap.needsUpdate=true;
+  detail.value=q.detail;
+ }
+ setQuality(initialQuality);
+ const surfaces=new Map([
+  [0xa0a18b,'stone'],[0xb6b398,'stone'],[0x73796a,'stone'],
+  [0x697d42,'moss'],[0x405e46,'soil'],[0x99734e,'wood'],[0x876442,'wood']
+ ]);
+ const materials=new Map();
+ function mat(color){
+  if(materials.has(color))return materials.get(color);
+  const kind=surfaces.get(color);
+  const material=new T.MeshStandardMaterial({color,roughness:color===0x197c7a?.28:kind==='wood'?.72:.92});
+  if(kind){
+   material.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec3 surfacePos;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+     '#include <begin_vertex>\nsurfacePos=position;');
+    const grain=kind==='wood'?'sin(72.*surfacePos.z + 1.8*sin(surfacePos.x*7.))':
+     kind==='soil'?'sin(surfacePos.x*67.)*cos(surfacePos.z*53.)':
+     'sin(23.*surfacePos.x+6.*sin(9.*surfacePos.z))*cos(16.*surfacePos.z)';
+    shader.fragmentShader='varying vec3 surfacePos;\n'+shader.fragmentShader.replace('#include <color_fragment>',
+     '#include <color_fragment>\ndiffuseColor.rgb *= 0.96 + 0.075*('+grain+');');
+   };
+   material.customProgramCacheKey=()=>kind;
+  }
+  materials.set(color,material);return material;
+ }
  const sphere=new T.SphereGeometry(1,12,8),box=new T.BoxGeometry(1,1,1),cyl=new T.CylinderGeometry(1,1,1,20),cone=new T.ConeGeometry(1,1,10),ring=new T.RingGeometry(.78,1,32);
  function mesh(parent,g,color,x,y,z,sx,sy,sz,shadow=true){const m=new T.Mesh(g,mat(color));m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.castShadow=shadow;m.receiveShadow=true;parent.add(m);return m;}
  const flat=(color,opacity=1)=>new T.MeshBasicMaterial({color,transparent:opacity<1,opacity,side:T.DoubleSide,depthWrite:false});
@@ -64,10 +111,11 @@ export function createScene(host,pick){
  // Tint shallow water along each pool's four banks; use world coordinates
  // so the color gradient continues across the six cells of each river.
  mat(0x197c7a).onBeforeCompile=shader=>{
+  shader.uniforms.streamTime=clock;shader.uniforms.streamDetail=detail;
   shader.vertexShader='varying vec2 riverXZ;\n'+shader.vertexShader.replace('#include <worldpos_vertex>',
    '#include <worldpos_vertex>\nriverXZ=(modelMatrix*vec4(transformed,1.0)).xz;');
-  shader.fragmentShader='varying vec2 riverXZ;\n'+shader.fragmentShader.replace('#include <color_fragment>',
-   '#include <color_fragment>\nfloat bank=min(1.0-abs(abs(riverXZ.x)-1.5),1.5-abs(riverXZ.y)); diffuseColor.rgb=mix(vec3(0.07,0.48,0.37),vec3(0.008,0.16,0.19),smoothstep(0.0,0.78,bank));');
+  shader.fragmentShader='uniform float streamTime,streamDetail; varying vec2 riverXZ;\n'+shader.fragmentShader.replace('#include <color_fragment>',
+   '#include <color_fragment>\nfloat bank=min(1.0-abs(abs(riverXZ.x)-1.5),1.5-abs(riverXZ.y)); diffuseColor.rgb=mix(vec3(0.07,0.48,0.37),vec3(0.008,0.16,0.19),smoothstep(0.0,0.78,bank)); float wave=sin(riverXZ.y*18.-streamTime*1.6+2.*sin(riverXZ.x*6.+streamTime*.4)); diffuseColor.rgb+=vec3(.045,.105,.10)*smoothstep(.86,1.,wave)*(.4+.6*streamDetail)*(.5+.5*sin(riverXZ.x*11.+riverXZ.y*5.));');
  };
  const leaf=new T.SphereGeometry(1,6,4);
  const stone=0x73796a, moss=0x697d42, amber=0xba9756;
@@ -87,7 +135,7 @@ export function createScene(host,pick){
  mesh(world,box,0x434e49,0,-.44,0,7.65,.63,9.65);
  mesh(world,box,0x535d51,0,-.18,0,7.64,.17,9.64);
  mesh(world,box,0x405e46,0,-.86,0,45,.2,45,false);
- const tiles=[],marks=[],trails=[],ripples=[];
+ const tiles=[],marks=[],trails=[];
  const moveMat=flat(0xfce7a2,.95),captureMat=flat(0xd96d58,.95),selectedMat=flat(0xffcf65),trailMat=flat(0xf1df9a,.55);
  function marker(i,r,material,y){const [x,z]=at(i),m=new T.Mesh(ring,material);m.rotation.x=-Math.PI/2;m.position.set(x,y,z);m.scale.setScalar(r);m.visible=false;world.add(m);return m;}
  for(let i=0;i<63;i++){
@@ -124,10 +172,6 @@ export function createScene(host,pick){
    for(const dx of [-.29,.29])for(const dz of [-.29,.29])mesh(world,cone,0x8b6840,x+dx,.13,z+dz,.065,.11,.065,false);
    for(const a of [-Math.PI/4,Math.PI/4])mesh(world,box,0x9b763e,x,.089,z,.43,.013,.07,false).rotation.y=a;
   }
-  if(t==='water')for(let j=0;j<2;j++){
-   const w=mesh(world,box,0x84bcc3,x-.18+j*.35,.002,z+(j?-.22:.19),.23,.009,.028,false);
-   ripples.push({mesh:w,x:w.position.x,phase:i*.41+j*2});
-  }
   marks.push(marker(i,.29,moveMat,.135));trails.push(marker(i,.47,trailMat,.12));
  }
  for(let j=0;j<36;j++){
@@ -155,6 +199,15 @@ export function createScene(host,pick){
   if(j%3===0)decor(slab,stone,x,-.53,z,.77,4,.9,rand());
   for(let k=0;k<4;k++)decor(cone,moss,x+rand()*.6,-.36,z+rand()*.5,.07,.45,.07);
  }
+ // Subtle lateral sway is evaluated once per vertex on the GPU.
+ for(const color of [0x397653,0x59834a,0x86a155,0x496842]){
+  const foliage=mat(color);
+  foliage.onBeforeCompile=shader=>{
+   shader.uniforms.windTime=clock;shader.uniforms.windDetail=detail;
+   shader.vertexShader='uniform float windTime,windDetail;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+    '#include <begin_vertex>\n#ifdef USE_INSTANCING\ntransformed.y+=.22*windDetail*sin(windTime*1.3+instanceMatrix[3].x*.5+instanceMatrix[3].z*.3)*position.z*position.z;\n#endif');
+  };
+ }
  for(const {geo,color,items} of batches.values()){
   const m=new T.InstancedMesh(geo,mat(color),items.length);items.forEach((matrix,i)=>m.setMatrixAt(i,matrix));m.instanceMatrix.needsUpdate=true;m.castShadow=true;m.receiveShadow=true;world.add(m);
  }
@@ -174,6 +227,7 @@ export function createScene(host,pick){
  const destinations=new Set();
  const same=(a,b)=>a&&a.ply===b.ply&&a.board.every((p,i)=>p===b.board[i]);
  function sync(s,selected,targets){
+  renderer.shadowMap.needsUpdate=true;
   destinations.clear();
   for(const move of targets)destinations.add(move.to);
   const unchanged=same(previous,s),m=transition(previous,s),snap=(!unchanged&&!m)||!!reduced?.matches||host.hidden,active=new Set();
@@ -246,9 +300,12 @@ export function createScene(host,pick){
  renderer.setAnimationLoop(time=>{
   const dt=lastTime===null?0:Math.max(0,Math.min(50,time-lastTime));lastTime=time;
   if(host.hidden||document.hidden)return;
-  control.update();animatePieces(reduced?.matches?1000:dt);worldTime+=dt;
-  if(!reduced?.matches)for(const w of ripples){w.mesh.position.x=w.x+Math.sin(worldTime*.0017+w.phase)*.07;w.mesh.scale.x=.23+Math.sin(worldTime*.002+w.phase)*.045;}
+  control.update();
+  for(const g of pieces.values())if(g.userData.motion||g.userData.fade){renderer.shadowMap.needsUpdate=true;break;}
+  animatePieces(reduced?.matches?1000:dt);
+  if(!reduced?.matches)worldTime+=dt;
+  clock.value=worldTime*.001;
   renderer.render(world,camera);
  });
- return {sync,resetCamera,topView,resize};
+ return {sync,resetCamera,topView,resize,setQuality};
 }

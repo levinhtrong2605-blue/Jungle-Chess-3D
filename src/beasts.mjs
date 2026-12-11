@@ -3,6 +3,11 @@ import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
 const hide=new T.MeshStandardMaterial({vertexColors:true,roughness:.84,flatShading:false});
+// Broad grazing highlights separate fur silhouettes from the matte pavers.
+hide.onBeforeCompile=shader=>{
+ shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',
+  'float nap=pow(1.0-saturate(dot(normal,normalize(vViewPosition))),3.0); outgoingLight+=diffuseColor.rgb*vec3(.19,.16,.13)*nap;\n#include <opaque_fragment>');
+};
 const orb=new T.SphereGeometry(1,10,7), spike=new T.ConeGeometry(1,1,5);
 const patternedHide=new T.SphereGeometry(1,48,28);
 const pieces=new Map();
